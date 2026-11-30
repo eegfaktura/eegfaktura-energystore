@@ -65,6 +65,7 @@ this changelog highlights the changes relevant for overview and operations.
   monthly `/report` calls and the zero-day `/raw` check of `DailySums.kt` and the day values (`slots`, `qov`) of
   `energy_quality_daily`, not the table, listener and recorder (v3's quality screens need hour and quarter-hour
   qualities). energystore-v2 has no `/daily`. Request and answer in the README. No existing endpoint changes.
+  - **Limits:** at most 366 days, a request body of at most 4 MB and at most 2,000 meter entries; beyond, 400.
   - **Differences to v3's own reader:** a value with an unknown method (quality 0) counts as not arrived (v3:
     present with qov 0); on the autumn change day at most **96** quarter hours (v1 stores the doubled hour as one
     row), so the caller must expect 96 there, not 100; `qov` 1 with `quarterHours` 0 means nothing arrived.

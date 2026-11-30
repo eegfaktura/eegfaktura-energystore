@@ -21,6 +21,10 @@ import (
 // a year with all 1,130 metering points of the largest community is about 70 MB of JSON before compression.
 const DailyMaxDays = 366
 
+// DailyMaxMeters bounds the meter entries of a request: more than every metering point of the largest community
+// (1,130) with a second window each.
+const DailyMaxMeters = 2000
+
 // DailyValues fills the Days of meters for the local days first..last from the day sums (computed from the rows
 // with daysums.enabled off). A metering point without meta record (no energy received yet) and a community
 // without any meta record get no days, as /report gives them no values.

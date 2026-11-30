@@ -203,6 +203,7 @@ name them).
 ```
 
 - `from`, `to`: local days, both included, at most 366 days; otherwise 400.
+- Size limits: a request body over 4 MB or more than 2,000 entries in `meters` is refused with 400.
 - `meters[].from`, `until`: the day window as in a `/report` request (epoch ms, the local day counts, both
   included); missing or 0: the whole range. A metering point may be named more than once with different windows.
   A window of instants `[from, to)` (v3) maps to `from` and `until` = `to` minus one day.

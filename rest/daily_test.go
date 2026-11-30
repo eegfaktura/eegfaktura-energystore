@@ -3,6 +3,7 @@ package rest_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"at.ourproject/energystore/internal/testsupport/apitest"
@@ -116,5 +117,31 @@ func TestDailyMemberWindow(t *testing.T) {
 		assert.Equal(t, [2]int64{ms(day), ms(day)}, [2]int64{m.From, m.Until})
 		require.Len(t, m.Days, 1)
 		assert.Equal(t, "2026-06-01", m.Days[0].Date)
+	}
+}
+
+// Size limits: a body over 4 MB and more than 2,000 meter entries are refused with 400.
+func TestDailyLimits(t *testing.T) {
+	seed(t)
+	h := apitest.Router()
+	meters := func(n int) string {
+		var b strings.Builder
+		b.WriteString(`{"from":"2026-06-01","to":"2026-06-01","meters":[`)
+		for i := 0; i < n; i++ {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			fmt.Fprintf(&b, `{"meterId":"AT%031d"}`, i)
+		}
+		b.WriteString(`]}`)
+		return b.String()
+	}
+	big := `{"from":"2026-06-01","to":"2026-06-01","meters":[],"x":"` + strings.Repeat("a", 4<<20) + `"}`
+	for name, c := range map[string]struct {
+		body string
+		want int
+	}{"body over 4 MB": {big, 400}, "2,001 meters": {meters(2001), 400}, "2,000 meters": {meters(2000), 200}} {
+		rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/daily", Header: appHeader(), Body: c.body})
+		assert.Equal(t, c.want, rec.Code, "%s: %s", name, truncate(rec.Body.String()))
 	}
 }

@@ -12,15 +12,23 @@ import (
 	"github.com/gorilla/mux"
 )
 
+// dailyMaxBody bounds the request body as for the billing check: 2,000 meter entries take about 200 kB.
+const dailyMaxBody = 4 << 20
+
 // fetchDailyValues: POST /eeg/v2/{ecid}/daily, the values of every local day with quarter hours and QoV per
 // metering point (calculation/daily.go). The same checks as /report: the token's tenant (ProtectApp), a member
 // names only its own metering points and reads them only for the time they were its own. A meter without
 // from/until is read for the whole range.
 func fetchDailyValues() middleware.JWTHandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request, claims *middleware.PlatformClaims, tenant string) {
+		r.Body = http.MaxBytesReader(w, r.Body, dailyMaxBody) // too large: 400 as the decode error, as billing-check
 		var request model.DailyReport
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			respondWithError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if len(request.Meters) > calculation.DailyMaxMeters {
+			respondWithError(w, http.StatusBadRequest, fmt.Sprintf("at most %d meters", calculation.DailyMaxMeters))
 			return
 		}
 		if request.Meters == nil {
