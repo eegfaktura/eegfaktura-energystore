@@ -177,6 +177,9 @@ func TestDaySumsBitIdentical(t *testing.T) {
 	for m := 1; m <= 12; m++ {
 		periods = append(periods, period{'M', 2025, m})
 	}
+	if raceEnabled { // a selection (race_on_test.go): year, half year, quarter, both DST months, the end of the data
+		periods = []period{{'Y', 2025, 0}, {'H', 2025, 2}, {'Q', 2025, 1}, {'M', 2025, 3}, {'M', 2025, 10}, {'M', 2025, 11}}
+	}
 	for _, p := range periods {
 		t.Run(fmt.Sprintf("%c%d-%d", p.code, p.year, p.segment), func(t *testing.T) {
 			t.Cleanup(func() { require.NoError(t, db.DropDaySums()) })

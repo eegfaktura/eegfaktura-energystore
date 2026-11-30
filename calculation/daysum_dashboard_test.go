@@ -237,7 +237,16 @@ var dashMonths = []time.Month{time.January, time.March, time.June, time.October,
 // dashPeriods are the periods of the web (local midnight of the first and of the last day): year (month
 // segments), half years (weeks), months (days), a year without data, a period over the year end,
 // six weeks over the spring DST switch, the end of the data; one day (quarter hours of the load curve, rows).
+// Under the race detector a selection that still passes every path: the year, the spring switch with its gap
+// day, the end of the data, the autumn switch day and its month.
 func dashPeriods() [][2]time.Time {
+	if raceEnabled {
+		return [][2]time.Time{
+			{day(2025, 1, 1), day(2025, 12, 31)}, {day(2025, 3, 10), day(2025, 4, 20)},
+			{day(2025, 11, 1), day(2025, 12, 10)}, {day(2025, 10, 26), day(2025, 10, 26).Add(23*time.Hour + 45*time.Minute)},
+			{day(2025, 10, 1), day(2025, 10, 31)},
+		}
+	}
 	periods := [][2]time.Time{
 		{day(2025, 1, 1), day(2025, 12, 31)}, {day(2024, 1, 1), day(2024, 12, 31)},
 		{day(2025, 1, 1), day(2025, 6, 30)}, {day(2025, 7, 1), day(2025, 12, 31)},
@@ -277,6 +286,9 @@ func TestDashboardSummaryFromHours(t *testing.T) {
 	periods = append(periods, period{"YQ", 2025, 1}, period{"YQ", 2025, 4})
 	for _, m := range dashMonths {
 		periods = append(periods, period{"YM", 2025, int(m)})
+	}
+	if raceEnabled { // a selection, see dashPeriods
+		periods = []period{{"Y", 2025, 0}, {"YQ", 2025, 4}, {"YM", 2025, int(time.March)}}
 	}
 	for _, p := range periods {
 		t.Run(fmt.Sprintf("%s%d-%d", p.code, p.year, p.segment), func(t *testing.T) {
