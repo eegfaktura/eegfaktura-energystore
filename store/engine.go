@@ -162,6 +162,7 @@ func (ca *Cache) CacheLine(ctx *EngineContext, ts time.Time, line *model.RawSour
 	}
 
 	ca.cache = line.DeepCopy(ctx.countCons, ctx.countProd)
+	ca.cache.Id = line.Id // DeepCopy leaves the id out; LoadCurve.HandleEnd needs it to report the last segment
 	// After a gap in the rows the row lies more than one step ahead: the bucket has to be the row's.
 	// A step of 0 from agg(0d) moves nothing, so it ends here too.
 	ca.cacheTime = ca.cacheTime.AddTs(ca.cacheTsFn)

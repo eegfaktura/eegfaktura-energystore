@@ -60,13 +60,13 @@ func (h *HourValues) line() *model.RawSourceLine {
 		QoVConsumers: []int{h.QoVConsumer, 0, 0}, QoVProducers: []int{h.QoVProducer, 0}}
 }
 
-// DayHours is one day of a period: the ids of its first and last row ("" without rows) and its hours, by the
-// hour of the row id (local wall clock). The spring day has no rows in hour 2; the autumn day has the double
-// hour in hour 2, as the import sums it into the same rows.
+// DayHours is one day of a period: the id of its first row ("" without rows) and its hours, by the hour of the
+// row id (local wall clock). The spring day has no rows in hour 2; the autumn day has the double hour in hour 2,
+// as the import sums it into the same rows.
 type DayHours struct {
-	Day             time.Time
-	FirstId, LastId string
-	Hours           *[24]HourValues
+	Day     time.Time
+	FirstId string
+	Hours   *[24]HourValues
 }
 
 // HoursConsumer is an EnergyConsumer whose result can also come from the hour values of the days.
@@ -135,8 +135,7 @@ func (lc *LoadCurve) TakesHours() bool { return lc.cacheTsFn != nil }
 
 // HandleHours builds the segments as the Cache does from the rows: the first one starts at the day, Monday or
 // first of the month of the first row, every segment up to the one of the last row is reported (0 without
-// rows). Like LoadCurve.HandleEnd, the last segment is left out if its only row is its first quarter hour: this
-// reproduces the pre-existing error 261130-mm6 on purpose, so both paths agree.
+// rows).
 func (lc *LoadCurve) HandleHours(ctx *EngineContext, days []DayHours) error {
 	first := CacheTime{ctx.start}.Init(lc.initTsFn)
 	segment := first
@@ -151,13 +150,6 @@ func (lc *LoadCurve) HandleHours(ctx *EngineContext, days []DayHours) error {
 		for h := range d.Hours {
 			sum.add(&d.Hours[h])
 		}
-	}
-	lastRow, err := utils.ConvertRowIdToTime("CP", days[len(days)-1].LastId)
-	if err != nil {
-		return err
-	}
-	if !segment.Equal(first.Time) && lastRow.Equal(segment.Time) {
-		return nil
 	}
 	return lc.addToResult(ctx, segment.Time, sum.line())
 }
