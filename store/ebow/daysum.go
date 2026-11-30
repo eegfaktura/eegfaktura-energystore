@@ -35,26 +35,35 @@ func (b *BowStorage) TryLockWrites() (unlock func(), ok bool) {
 // GetDaySums returns the stored day sums with keys from first to last (both included), by key.
 func (b *BowStorage) GetDaySums(first, last string) (map[string][]byte, error) {
 	sums := map[string][]byte{}
-	bucket, ok := b.db.bucket(daySumBucket)
-	if !ok {
-		return sums, nil
-	}
-	from, until := bucket.internalKey([]byte(first)), bucket.internalKey([]byte(last))
-	err := b.db.db.View(func(txn *badger.Txn) error {
-		opts := badger.DefaultIteratorOptions
-		opts.Prefix = bucket.id[:]
-		it := txn.NewIterator(opts)
-		defer it.Close()
-		for it.Seek(from); it.Valid() && bytes.Compare(it.Item().Key(), until) <= 0; it.Next() {
-			v, err := it.Item().ValueCopy(nil)
-			if err != nil {
-				return err
-			}
-			sums[string(it.Item().Key()[bucketIdSize:])] = v
-		}
+	err := b.EachDaySum(first, last, func(key string, v []byte) error {
+		sums[key] = append([]byte(nil), v...)
 		return nil
 	})
 	return sums, err
+}
+
+// EachDaySum calls fn with every stored day sum with a key from first to last (both included), in key order. v
+// is valid only during the call: fn decodes it and does not keep it, so one entry at a time is in memory.
+func (b *BowStorage) EachDaySum(first, last string, fn func(key string, v []byte) error) error {
+	bucket, ok := b.db.bucket(daySumBucket)
+	if !ok {
+		return nil
+	}
+	from, until := bucket.internalKey([]byte(first)), bucket.internalKey([]byte(last))
+	return b.db.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		opts.Prefix = bucket.id[:]
+		opts.PrefetchValues = false // read each value when fn takes it, not up to 100 ahead
+		it := txn.NewIterator(opts)
+		defer it.Close()
+		for it.Seek(from); it.Valid() && bytes.Compare(it.Item().Key(), until) <= 0; it.Next() {
+			key := string(it.Item().Key()[bucketIdSize:])
+			if err := it.Item().Value(func(v []byte) error { return fn(key, v) }); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // GetDaySum returns one stored day sum, ErrNotFound when there is none.

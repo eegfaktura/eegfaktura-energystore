@@ -34,22 +34,24 @@ const DailyMaxMeters = 10000
 // less.
 const DailyMaxMeterDays = 2000000
 
-// Daily holds the day sums of a request's range, one per local day from first on, with the time /report hands
-// each day to its From/Until check.
+// Daily holds the day sums of a request's range, one per local day from first on, in the compact form of its
+// metering points (dailyReducer; idx: the compact index of each), with the time /report hands each day to its
+// From/Until check.
 type Daily struct {
 	first   time.Time
 	cpMeta  map[string]*model.CounterPointMeta
+	idx     map[string]int
 	at      []time.Time
 	sums    []*daySum
 	results []*calcResults
 }
 
 // LoadDaily reads the day sums of the local days first..last (computed from the rows with daysums.enabled off)
-// for meters meter entries. Without entries and for a community without meta record it reads no sums: no store
-// work, and /report gives such a community no values.
-func LoadDaily(tenant, ecid string, first, last time.Time, meters int) (*Daily, error) {
+// for the metering points meters, keeping only their values. Without meters and for a community without meta
+// record it reads no sums: no store work, and /report gives such a community no values.
+func LoadDaily(tenant, ecid string, first, last time.Time, meters []string) (*Daily, error) {
 	d := &Daily{first: first}
-	if meters == 0 {
+	if len(meters) == 0 {
 		return d, nil
 	}
 	db, err := ebow.OpenStorage(tenant, ecid)
@@ -64,7 +66,21 @@ func LoadDaily(tenant, ecid string, first, last time.Time, meters int) (*Daily, 
 	if len(d.cpMeta) == 0 {
 		return d, nil
 	}
-	if d.sums, err = dailySums(db, first, last); err != nil {
+	r := &dailyReducer{}
+	d.idx = map[string]int{}
+	for _, id := range meters {
+		meta, ok := d.cpMeta[id]
+		if _, seen := d.idx[id]; seen || !ok {
+			continue
+		}
+		switch meta.Dir {
+		case model.CONSUMER_DIRECTION:
+			d.idx[id], r.cons = len(r.cons), append(r.cons, meta.SourceIdx)
+		case model.PRODUCER_DIRECTION:
+			d.idx[id], r.prod = len(r.prod), append(r.prod, meta.SourceIdx)
+		}
+	}
+	if d.sums, err = dailySums(db, first, last, r); err != nil {
 		return nil, err
 	}
 	for i, s := range d.sums {
@@ -105,7 +121,7 @@ func (d *Daily) Meter(meterId string, from, until int64) (*model.DailyMeterValue
 		out.FirstDate = &date
 	}
 	for i := start; i < start+n; i++ {
-		d.sums[i].appendMeterDay(c, meta, d.results[i])
+		d.sums[i].appendMeterDay(c, meta.Dir, d.idx[meterId], d.results[i])
 	}
 	return out, nil
 }
@@ -145,11 +161,11 @@ func (d *Daily) days(w dayWindow) (start, n int, err error) {
 // dateOf is the local day of an epoch ms as "2006-01-02".
 func dateOf(ms int64) string { return utils.TruncateToDay(time.UnixMilli(ms)).Format(time.DateOnly) }
 
-// dailySums are the day sums of first..last, one per day; with the switch off computed from the rows and not
-// stored.
-func dailySums(db *ebow.BowStorage, first, last time.Time) ([]*daySum, error) {
+// dailySums are the day sums of first..last, one per day, in the compact form of r; with the switch off
+// computed from the rows and not stored.
+func dailySums(db *ebow.BowStorage, first, last time.Time, r *dailyReducer) ([]*daySum, error) {
 	if daySumsEnabled() {
-		return loadDaySums(db, AllocDynamicV2, first, last, decodeDaySum)
+		return loadDaySums(db, AllocDynamicV2, first, last, r.decode, r.reduce)
 	}
 	var sums []*daySum
 	for day := first; !day.After(last); day = day.AddDate(0, 0, 1) {
@@ -157,7 +173,7 @@ func dailySums(db *ebow.BowStorage, first, last time.Time) ([]*daySum, error) {
 		if err != nil {
 			return nil, err
 		}
-		sums = append(sums, d)
+		sums = append(sums, r.reduce(d))
 	}
 	return sums, nil
 }
@@ -174,12 +190,12 @@ func (d *daySum) reportTime(day time.Time) time.Time {
 	return d.first
 }
 
-// appendMeterDay appends the day of one metering point to its columns, the values computed as participantReport
-// adds a day to the empty intermediate values of /report YM: a consumer's rounded to 6 digits, a producer's added
-// to 0.
-func (d *daySum) appendMeterDay(c *model.DailyColumns, meta *model.CounterPointMeta, r *calcResults) {
-	q, i := &d.quality, meta.SourceIdx
-	switch meta.Dir {
+// appendMeterDay appends the day of one metering point, compact index i (dailyReducer), to its columns, the
+// values computed as participantReport adds a day to the empty intermediate values of /report YM: a consumer's
+// rounded to 6 digits, a producer's added to 0.
+func (d *daySum) appendMeterDay(c *model.DailyColumns, dir model.MeterDirection, i int, r *calcResults) {
+	q := &d.quality
+	switch dir {
 	case model.CONSUMER_DIRECTION:
 		value := func(m *model.Matrix) float64 { return utils.RoundToFixed(0+m.GetElm(i, 0), 6) }
 		appendSlot(c.Consumption, q.consCount, q.consQoV, 3*i, value(r.rCons))

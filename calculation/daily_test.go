@@ -61,7 +61,11 @@ type testMeter struct {
 // entry.
 func dailyValues(t *testing.T, first, last time.Time, meters []*testWindow) []*model.DailyMeterValues {
 	t.Helper()
-	d, err := LoadDaily(dashTenant, dashEcId, first, last, len(meters))
+	ids := make([]string, len(meters))
+	for i, m := range meters {
+		ids[i] = m.MeterId
+	}
+	d, err := LoadDaily(dashTenant, dashEcId, first, last, ids)
 	require.NoError(t, err)
 	var out []*model.DailyMeterValues
 	for _, m := range meters {
@@ -391,7 +395,7 @@ func TestDailyValuesUntilWithoutMidnightRow(t *testing.T) {
 func TestDailyValuesWithoutMeters(t *testing.T) {
 	db := dashStore(t, dashRows("CP/2025/01/03/00/00/00"))
 	setDaySums(t, true)
-	d, err := LoadDaily(dashTenant, dashEcId, dayOf(2025, 1, 1), dayOf(2025, 1, 31), 0)
+	d, err := LoadDaily(dashTenant, dashEcId, dayOf(2025, 1, 1), dayOf(2025, 1, 31), nil)
 	require.NoError(t, err)
 	assert.Empty(t, d.sums)
 	assert.Zero(t, storedDaySums(t, db))

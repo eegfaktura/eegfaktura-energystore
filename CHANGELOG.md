@@ -79,6 +79,12 @@ this changelog highlights the changes relevant for overview and operations.
     before the call; what stays is the day sums of the range), allocated 957 MB → 271 MB, 2.6 million → 0.26
     million allocations, 1.3 s → 0.6 s. Charly's testbench measured the first form at about 1 GB per call for a
     year of 2,500 metering points and 5.7 GB for 8 parallel calls (review #128).
+  - **Memory follows the request** (review #128, item 8): `/daily` decodes each stored day sum as it is read,
+    without the hour values and only for the requested metering points, and does not keep the stored bytes. Same
+    data, peak above the call before: one metering point over a year 52 MB → 1 MB (allocated 66 MB → 2 MB); all
+    2,500 metering points keep about 26 MB of day sums as before (peak 100 MB → 94 MB, mostly the encoding).
+    `/report` and the dashboard read the stored sums the same way, one entry at a time; their values are
+    unchanged. The stored format stays at version 3.
   - **Limits:** at most 366 days, a request body of at most 4 MB, at most 10,000 meter entries and at most
     2,000,000 meter days (entries × days, bounds the CPU time; about 90 MB of JSON); beyond, 400.
   - **Differences to v3's own reader:** a value with an unknown method (quality 0) counts as not arrived (v3:

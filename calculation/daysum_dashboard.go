@@ -36,7 +36,7 @@ func queryHours(tenant, ecid string, c store.HoursConsumer, start, end time.Time
 	sums, err := loadDaySums(db, AllocDynamicV2, first, last, func(b []byte) (*daySum, error) {
 		d, _, err := decodeDayHours(b) // row ids and hours only, not the 25 kB of the meters (VIERE size)
 		return d, err
-	})
+	}, nil)
 	if err != nil {
 		return err
 	}
@@ -89,6 +89,19 @@ const hourSize = 5*8 + 2*4
 
 // decodeDayHours reads the start of an entry: the row ids and the hours; rest is the remainder.
 func decodeDayHours(b []byte) (d *daySum, rest []byte, err error) {
+	d, b, err = decodeDayIds(b)
+	if err != nil {
+		return nil, nil, err
+	}
+	if b, ok := decodeHours(b, &d.hours); ok {
+		return d, b, nil
+	}
+	return nil, nil, errDaySumFormat
+}
+
+// decodeDayIds reads the version and the first and last row id of an encoded day sum and returns the rest of b,
+// which starts with the hours.
+func decodeDayIds(b []byte) (d *daySum, rest []byte, err error) {
 	if len(b) < 1 || b[0] != daySumVersion {
 		return nil, nil, errDaySumFormat
 	}
@@ -104,10 +117,7 @@ func decodeDayHours(b []byte) (d *daySum, rest []byte, err error) {
 		}
 		*id, b = string(b[:n]), b[n:]
 	}
-	if b, ok := decodeHours(b, &d.hours); ok {
-		return d, b, nil
-	}
-	return nil, nil, errDaySumFormat
+	return d, b, nil
 }
 
 // encodeHours appends the 24 hours to buf, little endian.

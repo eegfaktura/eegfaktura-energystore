@@ -70,7 +70,7 @@ func fetchDailyValues() middleware.JWTHandlerFunc {
 			}
 		}
 
-		daily, err := calculation.LoadDaily(tenant, mux.Vars(r)["ecid"], first, last, len(request.Meters))
+		daily, err := calculation.LoadDaily(tenant, mux.Vars(r)["ecid"], first, last, meters)
 		if err != nil {
 			respondWithQueryError(r.Context(), w, http.StatusInternalServerError, err)
 			return

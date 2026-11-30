@@ -170,27 +170,37 @@ func lazyDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Tim
 // loadDaySums returns the day sums of first..last, one per day: stored ones read without a lock, missing
 // ones computed (and stored where possible). A day without rows is stored only before the last day with rows
 // of the period: no sums for years without data or for days not delivered yet. For daySumCheckRate of the
-// reports one stored day is checked. decode reads a stored sum (decodeDaySum, or decodeDayHours for the hours).
+// reports one stored day is checked. decode reads a stored sum (decodeDaySum, or decodeDayHours for the hours);
+// each stored entry is decoded as it is read and not kept. reduce, if not nil, turns a computed sum into the
+// form decode gives (dailyReducer).
 func loadDaySums(db *ebow.BowStorage, allocFunc AllocationHandlerV2, first, last time.Time,
-	decode func([]byte) (*daySum, error)) ([]*daySum, error) {
-	stored, err := db.GetDaySums(ebow.DaySumKey(first), ebow.DaySumKey(last))
+	decode func([]byte) (*daySum, error), reduce func(*daySum) *daySum) ([]*daySum, error) {
+	if reduce == nil {
+		reduce = func(d *daySum) *daySum { return d }
+	}
+	stored := map[string]*daySum{}
+	err := db.EachDaySum(ebow.DaySumKey(first), ebow.DaySumKey(last), func(key string, raw []byte) error {
+		if d, err := decode(raw); err == nil {
+			stored[key] = d
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
 	var sums []*daySum
 	var fromStore, emptyComputed []int
 	for day := first; !day.After(last); day = day.AddDate(0, 0, 1) {
-		if raw, ok := stored[ebow.DaySumKey(day)]; ok {
-			if d, err := decode(raw); err == nil {
-				fromStore = append(fromStore, len(sums))
-				sums = append(sums, d)
-				continue
-			}
+		if d, ok := stored[ebow.DaySumKey(day)]; ok {
+			fromStore = append(fromStore, len(sums))
+			sums = append(sums, d)
+			continue
 		}
-		d, err := lazyDaySum(db, allocFunc, day, false)
+		full, err := lazyDaySum(db, allocFunc, day, false)
 		if err != nil {
 			return nil, err
 		}
+		d := reduce(full)
 		if d.firstId == "" {
 			emptyComputed = append(emptyComputed, len(sums))
 		}
@@ -214,7 +224,7 @@ func loadDaySums(db *ebow.BowStorage, allocFunc AllocationHandlerV2, first, last
 	if len(fromStore) > 0 && rand.Float64() < daySumCheckRate() {
 		i := fromStore[pickSample(len(fromStore))]
 		if fresh := checkDaySum(db, allocFunc, first.AddDate(0, 0, i)); fresh != nil {
-			sums[i] = fresh
+			sums[i] = reduce(fresh)
 		}
 	}
 	return sums, nil
@@ -276,7 +286,7 @@ func calcPeriod(db *ebow.BowStorage, reportValues *reportValues, allocFunc Alloc
 	first, last time.Time, rows func() ebow.IRange, switchIntermediate func(time.Time) int) error {
 	if first.Year() == year && len(cpMeta) > 0 && len(distinctWindowRanges(reportValues.meters)) == 0 &&
 		daySumsEnabled() {
-		sums, err := loadDaySums(db, allocFunc, first, last, decodeDaySum)
+		sums, err := loadDaySums(db, allocFunc, first, last, decodeDaySum, nil)
 		if err != nil {
 			return err
 		}
