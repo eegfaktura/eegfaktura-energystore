@@ -113,7 +113,8 @@ per year on disk after Badger's compression (estimate of the concept's prototype
 from its rows by the next report and stored, except while an import, Excel upload or raw-data delete of the
 community holds its write lock (the report then does not wait and stores nothing). Days without rows after the
 last day with rows of the period are not stored. Every write of rows drops the sums of its days first. Reports
-with time windows (ZVT) read the rows.
+with time windows (ZVT) read the rows. For `POST /eeg/v2/{ecid}/daily` every day sum also keeps per value column the
+quarter hours with quality 1–3 and their largest quality (2 bytes per column, about 6 kB more per day).
 
 The dashboard queries `/summary`, `/load-curve-report` (segments of days, weeks or months), `/intra-day-report` and
 `/combined-report` read the community values per hour that every day sum also keeps (24 hours by the wall-clock hour
@@ -179,6 +180,52 @@ make build
 
 - **GraphQL**: `POST http://localhost:8080/query` with a bearer token (there is no playground).
 - **REST**: Endpoints are defined in the `rest` package.
+
+### Daily values: `POST /eeg/v2/{ecid}/daily`
+
+Per metering point and local (Vienna) day: the value of every column with the number of quarter hours that arrived
+and their merged quality, for any range of up to 366 days in one call. Contract between services (platform#289);
+caller: eegfaktura-v3 (instead of its table `energy_quality_daily` and the monthly `/report` and `/raw` calls of
+`DailySums.kt`). Same checks as `/report`: bearer token with the tenant (`tenant` header), a member names only its
+own metering points and reads them only for the time they were its own (403 otherwise, 503 when the backend cannot
+name them).
+
+```json
+{"from": "2026-03-29", "to": "2026-03-30",
+ "meters": [{"meterId": "AT0030000000000000000000000000001", "from": 1774738800000, "until": 1774821600000},
+            {"meterId": "AT0030000000000000000000000000002"}]}
+```
+
+- `from`, `to`: local days, both included, at most 366 days; otherwise 400.
+- `meters[].from`, `until`: the day window as in a `/report` request (epoch ms, the local day counts); missing or 0:
+  the whole range. A metering point may be named more than once with different windows.
+
+The answer is the request with `days` filled per meter (`[]` for a metering point or community without energy):
+
+```json
+{"from": "2026-03-29", "to": "2026-03-30",
+ "meters": [{"meterId": "AT0030000000000000000000000000001", "from": 1774738800000, "until": 1774821600000,
+   "days": [{"date": "2026-03-29",
+             "consumption": {"value": 12.345678, "quarterHours": 92, "qov": 1},
+             "allocation":  {"value": 3.2, "quarterHours": 92, "qov": 2},
+             "utilization": {"value": 2.9, "quarterHours": 76, "qov": 1}}, …]},
+   {"meterId": "AT0030000000000000000000000000002", "from": 1774738800000, "until": 1774821600000,
+   "days": [{"date": "2026-03-29",
+             "production": {"value": 40.5, "quarterHours": 92, "qov": 1},
+             "allocation": {"value": 11.25, "quarterHours": 92, "qov": 3}}, …]}]}
+```
+
+- Columns as the intermediate values of `/report`: a consumer has `consumption` (v3 `CONSUMED`), `allocation`
+  (`SHARED`) and `utilization` (`COVERED`), a producer `production` (`PRODUCED`) and `allocation` (`SURPLUS`).
+- `value` (kWh) is the value `/report` with `YM` gives for the day, bit for bit, and only for the days its check of
+  `from`/`until` counts: the `until` day only with its 00:00 row (or on the 1st of a month), as in `/report`. Days
+  that `/report` does not count are left out; a day without rows is listed with 0.
+- `quarterHours`: the quarter hours of the column with quality 1, 2 or 3 in the rows (92 on the spring change day,
+  96 otherwise; the doubled hour of the autumn change is one row, so 96 there too). A value with an unknown method
+  (quality 0) counts as missing.
+- `qov`: v3's `mergeQov` over those quarter hours: 1 (measured) unless one is 2 (replaced) or 3 (estimated), then
+  the largest; 1 when none arrived (judge completeness by `quarterHours`).
+- From the day sums (`daysums.enabled`), with the switch off computed from the rows; same answer.
 
 ## Development
 

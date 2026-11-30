@@ -51,6 +51,16 @@ this changelog highlights the changes relevant for overview and operations.
   the first report. The format version of the day sums goes up to 2: sums stored by an earlier build are computed
   again. Callers: eegfaktura-web (dashboard), eegfaktura-v3 (`EnergyStoreWitness.kt`, tolerance 0.001 kWh); no
   path or field changes.
+- **New endpoint `POST /eeg/v2/{ecid}/daily`** (platform#289, concept "Tagessummen im energystore (v1)", "Grundlage
+  für v3"): per metering point and local day the value of every column, the number of quarter hours that arrived
+  and their merged QoV (v3's `mergeQov`), for up to 366 days and any list of metering points (optional day window
+  each, as in `/report`) in one call. The values are those of `/report` YM for the day, bit for bit. Same tenant and
+  member checks as `/report`. **New contract between services**; future caller: eegfaktura-v3 (to replace its table
+  `energy_quality_daily` with its own MQTT subscriber, and the monthly `/report` and `/raw` calls of
+  `DailySums.kt`). Request and answer in the README. No existing endpoint changes.
+  - The day sums keep per value column the quarter hours with quality 1–3 and their largest quality (2 bytes per
+    column, about 6 kB more per day for 800 consumers and 330 producers). Format version 3: sums stored by an
+    earlier build are computed again.
 
 ### Changed
 - **`/summary` and the `summary` part of `/combined-report` from the day sums: `qoVConsumer` and `qoVProducer` count
