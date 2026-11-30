@@ -79,7 +79,8 @@ func dailySums(db *ebow.BowStorage, first, last time.Time) ([]*daySum, error) {
 // reportTime is the time /report YM hands the day to its day callback with (calcDailyScope, daySumScope), which
 // it compares with From/Until: midnight on the 1st of the month and on a day without rows (no callback, the
 // value stays 0), the time of the first row on every other day. So the Until day counts only with its 00:00 row
-// (or on the 1st), as in /report.
+// (or on the 1st), as in /report: the known error energystore 261130-mm1, kept identical here; a fix changes both
+// endpoints together.
 func (d *daySum) reportTime(day time.Time) time.Time {
 	if d.firstId == "" || day.Day() == 1 {
 		return day
