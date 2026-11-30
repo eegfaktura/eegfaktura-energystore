@@ -24,7 +24,8 @@ func init() {
 // but waits for the write lock (LockWrites) of each day: nobody waits for it, and an import, Excel upload or
 // raw-data delete of the same day either drops the stored sum after it or is finished before it reads the
 // rows. It returns the number of days handled. It stops before the next day when ctx ends (ctx.Err), and
-// after the first error; the remaining days stay without a sum.
+// after the first error; the remaining days stay without a sum. It asks ctx.Err exactly once before each day,
+// without holding the lock: the tests stopCtx (daysum_precompute_test.go) and writerCtx (scenario S15) rely on it.
 func PrecomputeDaySums(ctx context.Context, db *ebow.BowStorage, days []time.Time) (int, error) {
 	if !daySumsEnabled() || !viper.GetBool(daySumsPrecomputeKey) {
 		return 0, nil
