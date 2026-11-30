@@ -3,6 +3,7 @@ package mqttclient
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"at.ourproject/energystore/calculation"
 	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/model"
 	"at.ourproject/energystore/store"
@@ -55,6 +57,38 @@ func (tmw *TenantEnergyImporter) closeDB() {
 	}
 	tmw.db = make(map[string]*ebow.BowStorage)
 	glog.V(4).Infof("Closed Importer DB %s", tmw.Tenant)
+}
+
+// PrecomputeDaySums computes the day sums that the imports of this session dropped, store by store
+// (calculation.PrecomputeDaySums). The dispatcher calls it when the session ends idle, before Close.
+func (tmw *TenantEnergyImporter) PrecomputeDaySums(ctx context.Context) {
+	tmw.dbMutx.Lock()
+	stores := make([]*ebow.BowStorage, 0, len(tmw.db))
+	for _, st := range tmw.db {
+		stores = append(stores, st)
+	}
+	tmw.dbMutx.Unlock()
+
+	for _, st := range stores {
+		days := st.TakeDiscardedDays()
+		if len(days) == 0 {
+			continue
+		}
+		start := time.Now()
+		n, err := calculation.PrecomputeDaySums(ctx, st, days)
+		switch {
+		case err != nil && ctx.Err() != nil:
+			glog.Infof("day sums: precompute stopped, energystore shuts down tenant=%s ecId=%s days=%d of %d",
+				tmw.Tenant, st.GetEcId(), n, len(days))
+			return
+		case err != nil:
+			glog.Errorf("day sums: precompute failed, the rest is computed by the next report: %v tenant=%s ecId=%s days=%d of %d",
+				err, tmw.Tenant, st.GetEcId(), n, len(days))
+		case n > 0:
+			glog.Infof("day sums: precomputed tenant=%s ecId=%s days=%d in %d ms",
+				tmw.Tenant, st.GetEcId(), n, time.Since(start).Milliseconds())
+		}
+	}
 }
 
 // ensureDb liefert den geoeffneten Store der ecId und oeffnet ihn bei Bedarf. Schlaegt das
