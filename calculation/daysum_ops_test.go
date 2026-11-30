@@ -173,3 +173,17 @@ func TestDaySumsNoEmptySumsWithoutData(t *testing.T) {
 		assert.Zero(t, storedDaySums(t, db), "year %d", year)
 	}
 }
+
+// decodeDayHours alone refuses another version and an entry that ends within the row ids or the hours.
+func TestDecodeDayHoursRejects(t *testing.T) {
+	valid := (&daySum{firstId: "CP/2025/10/26/00/00/00", lastId: "CP/2025/10/26/23/45/00"}).encode()
+	hoursEnd := 1 + 2 + len("CP/2025/10/26/00/00/00") + 2 + len("CP/2025/10/26/23/45/00") + 24*hourSize
+	_, _, err := decodeDayHours(valid[:hoursEnd])
+	require.NoError(t, err, "the hours alone are enough")
+	old := append([]byte{daySumVersion - 1}, valid[1:]...)
+	for name, b := range map[string][]byte{"older version": old, "within the ids": valid[:5],
+		"within the hours": valid[:hoursEnd-1]} {
+		_, _, err := decodeDayHours(b)
+		assert.ErrorIs(t, err, errDaySumFormat, name)
+	}
+}
