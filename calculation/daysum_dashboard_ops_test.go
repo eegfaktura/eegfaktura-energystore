@@ -35,6 +35,11 @@ func TestDashboardRowsWhereHoursCannot(t *testing.T) {
 		func() (interface{}, error) {
 			return CombinedReports(dashTenant, dashEcId, []string{"intraday", "loadcurve"}, oneDay[0], oneDay[1])
 		},
+		// a combined report without any part answers null from the rows, it computes no day sum
+		func() (interface{}, error) { return CombinedReports(dashTenant, dashEcId, nil, long[1], long[1]) },
+		func() (interface{}, error) {
+			return CombinedReports(dashTenant, dashEcId, []string{"report", "x"}, oneDay[0], oneDay[1])
+		},
 	} {
 		_, err := run()
 		require.NoError(t, err)
@@ -52,7 +57,7 @@ func TestDashboardRowsWhereHoursCannot(t *testing.T) {
 func TestDashboardSwitchOff(t *testing.T) {
 	db := dashStore(t, dashRows(dashLastQH))
 	setDaySums(t, false)
-	start, end := day(2025, 1, 1), day(2025, 12, 31)
+	start, end := day(2025, 3, 1), day(2025, 3, 31)
 	got, err := IntraDayReport(dashTenant, dashEcId, start, end)
 	require.NoError(t, err)
 	want, err := store.QueryIntraDayReport(dashTenant, dashEcId, start, end)
@@ -65,7 +70,7 @@ func TestDashboardSwitchOff(t *testing.T) {
 	assert.Equal(t, jsonOf(t, want), jsonOf(t, got))
 	_, err = CombinedReports(dashTenant, dashEcId, []string{"summary", "intraday"}, start, end)
 	require.NoError(t, err)
-	_, err = EnergySummary(dashTenant, dashEcId, 2025, 0, "Y")
+	_, err = EnergySummary(dashTenant, dashEcId, 2025, 3, "YM")
 	require.NoError(t, err)
 	assert.Zero(t, storedDaySums(t, db))
 }
@@ -121,12 +126,29 @@ func TestDashboardSummaryCountsLastMeter(t *testing.T) {
 	assert.Equal(t, 3, hours[7].(*store.ReportData).QoVConsumer, "intra-day counts them")
 	assert.Equal(t, 2, hours[9].(*store.ReportData).QoVProducer, "intra-day counts them")
 
+	assert.Equal(t, 0.0, combinedSummaryQoV(t), "combined of one day from the rows")
+
 	setDaySums(t, true)
+	assert.Equal(t, 3.0, combinedSummaryQoV(t), "combined of one day from the hour values")
 	got := summary()
 	assert.Equal(t, [2]int{3, 2}, [2]int{got.QoVConsumer, got.QoVProducer}, "hour values: every meter")
 	assert.InDelta(t, 72, got.Consumed, dashDelta)
 	assert.InDelta(t, 168, got.Produced, dashDelta)
 	assert.Zero(t, got.Unused, "the summary leaves out the surplus, as from the rows")
+}
+
+// combinedSummaryQoV is qoVConsumer of the summary part of a combined report over 5 May 2025.
+func combinedSummaryQoV(t *testing.T) float64 {
+	t.Helper()
+	r, err := CombinedReports(dashTenant, dashEcId, []string{"summary", "intraday"}, day(2025, 5, 5), day(2025, 5, 5))
+	require.NoError(t, err)
+	for _, part := range asJSON(t, r) {
+		if m := part.(map[string]interface{}); m["reportName"] == "summary" {
+			return m["reportData"].([]interface{})[0].(map[string]interface{})["qoVConsumer"].(float64)
+		}
+	}
+	t.Fatal("no summary part")
+	return 0
 }
 
 func twoDigits(n int) string { return string([]byte{byte('0' + n/10), byte('0' + n%10)}) }

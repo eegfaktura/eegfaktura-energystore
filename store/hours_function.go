@@ -107,17 +107,15 @@ func (id *EnergySummary) TakesHours() bool { return true }
 
 // HandleHours: unlike from the rows, the quality counts the last consumer and producer of a row too.
 func (id *EnergySummary) HandleHours(ctx *EngineContext, days []DayHours) error {
+	var sum HourValues
 	for _, d := range days {
 		for h := range d.Hours {
-			v := &d.Hours[h]
-			id.Result.Consumed += v.Consumed
-			id.Result.Allocated += v.Allocated
-			id.Result.Distributed += v.Distributed
-			id.Result.Produced += v.Produced // the summary does not add the surplus (Unused)
-			id.Result.QoVConsumer = calcQoV(id.Result.QoVConsumer, v.QoVConsumer)
-			id.Result.QoVProducer = calcQoV(id.Result.QoVProducer, v.QoVProducer)
+			sum.add(&d.Hours[h])
 		}
 	}
+	// the summary does not report the surplus (Unused)
+	id.Result.Consumed, id.Result.Allocated, id.Result.Distributed = sum.Consumed, sum.Allocated, sum.Distributed
+	id.Result.Produced, id.Result.QoVConsumer, id.Result.QoVProducer = sum.Produced, sum.QoVConsumer, sum.QoVProducer
 	return nil
 }
 
@@ -137,7 +135,8 @@ func (lc *LoadCurve) TakesHours() bool { return lc.cacheTsFn != nil }
 
 // HandleHours builds the segments as the Cache does from the rows: the first one starts at the day, Monday or
 // first of the month of the first row, every segment up to the one of the last row is reported (0 without
-// rows). Like LoadCurve.HandleEnd, the last segment is left out if its only row is its first quarter hour.
+// rows). Like LoadCurve.HandleEnd, the last segment is left out if its only row is its first quarter hour: this
+// reproduces the pre-existing error 261130-mm6 on purpose, so both paths agree.
 func (lc *LoadCurve) HandleHours(ctx *EngineContext, days []DayHours) error {
 	first := CacheTime{ctx.start}.Init(lc.initTsFn)
 	segment := first
@@ -163,7 +162,12 @@ func (lc *LoadCurve) HandleHours(ctx *EngineContext, days []DayHours) error {
 	return lc.addToResult(ctx, segment.Time, sum.line())
 }
 
+// TakesHours: all or nothing; without any part (no or only unknown report names) the rows path answers, as
+// nothing is to be computed.
 func (cc *CombinedConsumers) TakesHours() bool {
+	if len(cc.Consumers) == 0 {
+		return false
+	}
 	for _, c := range cc.Consumers {
 		if hc, ok := c.(HoursConsumer); !ok || !hc.TakesHours() {
 			return false

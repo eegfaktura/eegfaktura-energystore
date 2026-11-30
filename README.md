@@ -118,10 +118,13 @@ with time windows (ZVT) read the rows.
 The dashboard queries `/summary`, `/load-curve-report` (segments of days, weeks or months), `/intra-day-report` and
 `/combined-report` read the community values per hour that every day sum also keeps (24 hours by the wall-clock hour
 of the row id, about 1.2 kB per day), for periods of at most 12 months; a load curve of quarter hours (one day, or
-over 12 months), longer periods, `/billing-check`, the raw values and the Excel exports read the rows. A day sum
-missing for them is computed and stored as for the report. Their values can differ from the rows in the last
-digits (other order of the additions). The quality of `/summary` (`qoVConsumer`, `qoVProducer`) counts every
-metering point; from the rows it left out the last consumer and producer of a row.
+over 12 months), longer periods, `/billing-check`, the raw values and the Excel exports read the rows.
+`/combined-report` reads the hours only if all its parts can (a request without any part reads the rows). A day
+sum missing for them is computed and stored as for the report. Their values can differ from the rows in the last
+digits (other order of the additions; the difference grows with the sum, relative about 1e-12, e.g. 4e-7 kWh on
+1.8 million kWh; the tests allow 1e-6 kWh). The quality of `/summary` (`qoVConsumer`, `qoVProducer`) counts every
+metering point; from the rows it left out the last consumer and producer of a row. In `/combined-report` this
+holds only when the whole request reads the hours; otherwise its summary keeps the old quality.
 
 - `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reads and stores no sums (report
   and dashboard queries read the rows); writing rows still drops them.

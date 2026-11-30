@@ -116,11 +116,7 @@ func asJSON(t *testing.T, v interface{}) []interface{} {
 	require.NoError(t, err)
 	var out []interface{}
 	require.NoError(t, json.Unmarshal(b, &out))
-	name := func(v interface{}) string {
-		m, _ := v.(map[string]interface{})
-		s, _ := m["reportName"].(string)
-		return s
-	}
+	name := func(v interface{}) string { s, _ := v.(map[string]interface{})["reportName"].(string); return s }
 	sort.SliceStable(out, func(i, j int) bool { return name(out[i]) < name(out[j]) })
 	return out
 }
@@ -219,12 +215,14 @@ func compareDashboard(t *testing.T, db *ebow.BowStorage, lines []*model.RawSourc
 				if q.name == "combined" {
 					want = withSummaryQoV(want, commonQoV(lines, p[0], p[1]))
 				}
-
 				setDaySums(t, true)
-				for _, state := range []string{"empty store", "filled store"} {
+				for i, state := range []string{"empty store", "filled store"} {
 					got, err := q.run(p[0], p[1])
 					require.NoError(t, err)
 					requireClose(t, want, asJSON(t, got), state)
+					if i == 0 && p[0].Year() == 2025 && (q.name == "intraday" || p[1].Sub(p[0]) > 24*time.Hour) {
+						require.Positive(t, storedDaySums(t, db), "read from the hour values")
+					}
 				}
 			})
 		}
@@ -252,8 +250,8 @@ func dashPeriods() [][2]time.Time {
 	return periods
 }
 
-// The data end with a single row at Monday 1 Dec 00:00: the last segment of a load curve of days, weeks or
-// months that starts there is left out, as from the rows.
+// The data end with a single row at Monday 1 Dec 00:00: the last segment of a load curve of days, weeks or months
+// that starts there is left out, as from the rows (pre-existing error 261130-mm6, reproduced on purpose).
 func TestDashboardFromHours(t *testing.T) {
 	lines := dashRows(dashLastQH)
 	compareDashboard(t, dashStore(t, lines), lines, dashPeriods())
