@@ -1,0 +1,101 @@
+package ebow
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"at.ourproject/energystore/model"
+)
+
+func daySumStore(t *testing.T) *BowStorage {
+	t.Helper()
+	db, err := OpenStorageTest("TE100289", "RC100289", t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(db.CloseTestDriver)
+	for _, k := range []string{"DAY/2025/03/29", "DAY/2025/03/30", "DAY/2025/03/31", "DAY/2025/04/01"} {
+		require.NoError(t, db.PutDaySum(k, []byte(k)))
+	}
+	return db
+}
+
+func daySumKeys(t *testing.T, db *BowStorage) []string {
+	t.Helper()
+	sums, err := db.GetDaySums("DAY/0000", "DAY/9999")
+	require.NoError(t, err)
+	var keys []string
+	for k := range sums {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func TestDaySumKey(t *testing.T) {
+	assert.Equal(t, "DAY/2025/03/09", DaySumKey(time.Date(2025, 3, 9, 23, 45, 0, 0, time.Local)))
+}
+
+// GetDaySums reads the keys from first to last, both included, and nothing of the rows.
+func TestGetDaySumsRange(t *testing.T) {
+	db := daySumStore(t)
+	require.NoError(t, db.SetLines([]*model.RawSourceLine{{Id: "CP/2025/05/01/00/00/00"}}))
+
+	sums, err := db.GetDaySums("DAY/2025/03/30", "DAY/2025/03/31")
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]byte{"DAY/2025/03/30": []byte("DAY/2025/03/30"), "DAY/2025/03/31": []byte("DAY/2025/03/31")}, sums)
+
+	v, err := db.GetDaySum("DAY/2025/04/01")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("DAY/2025/04/01"), v)
+	_, err = db.GetDaySum("DAY/2025/04/02")
+	assert.ErrorIs(t, err, ErrNotFound)
+}
+
+// Writing rows drops the sums of exactly their days, before the rows are written: SetLines and SetLine.
+func TestWritingRowsDiscardsDaySums(t *testing.T) {
+	db := daySumStore(t)
+	require.NoError(t, db.SetLines([]*model.RawSourceLine{
+		{Id: "CP/2025/03/30/00/00/00"}, {Id: "CP/2025/03/30/00/15/00"}, {Id: "CP/2025/04/01/23/45/00"},
+	}))
+	assert.ElementsMatch(t, []string{"DAY/2025/03/29", "DAY/2025/03/31"}, daySumKeys(t, db))
+
+	require.NoError(t, db.SetLine(&model.RawSourceLine{Id: "CP/2025/03/31/12/00/00"}))
+	assert.ElementsMatch(t, []string{"DAY/2025/03/29"}, daySumKeys(t, db))
+}
+
+// Without any stored sum the store has no day-sum bucket, and writing rows does not create one.
+func TestDiscardWithoutDaySums(t *testing.T) {
+	db, err := OpenStorageTest("TE100289", "RC100289", t.TempDir())
+	require.NoError(t, err)
+	defer db.CloseTestDriver()
+	require.NoError(t, db.SetLines([]*model.RawSourceLine{{Id: "CP/2025/03/30/00/00/00"}}))
+	assert.NotContains(t, db.db.Buckets(), daySumBucket)
+}
+
+func TestDeleteAndDropDaySums(t *testing.T) {
+	db := daySumStore(t)
+	require.NoError(t, db.DeleteDaySum("DAY/2025/03/30"))
+	assert.ElementsMatch(t, []string{"DAY/2025/03/29", "DAY/2025/03/31", "DAY/2025/04/01"}, daySumKeys(t, db))
+
+	require.NoError(t, db.SetLines([]*model.RawSourceLine{{Id: "CP/2025/05/01/00/00/00"}}))
+	require.NoError(t, db.DropDaySums())
+	assert.Empty(t, daySumKeys(t, db))
+	l := &model.RawSourceLine{Id: "CP/2025/05/01/00/00/00"}
+	assert.NoError(t, db.GetLine(l), "the rows stay")
+}
+
+// TryLockWrites fails while LockWrites is held (import, upload, delete) and does not wait.
+func TestTryLockWrites(t *testing.T) {
+	db := daySumStore(t)
+	unlock := db.LockWrites()
+	_, ok := db.TryLockWrites()
+	assert.False(t, ok)
+	unlock()
+
+	unlockTry, ok := db.TryLockWrites()
+	require.True(t, ok)
+	_, ok = db.TryLockWrites()
+	assert.False(t, ok, "held by the report")
+	unlockTry()
+}

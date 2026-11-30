@@ -64,16 +64,21 @@ func newTurns() *Turns {
 
 // Lock a resource by given name
 func (t *Turns) lock(name string) func() {
+	l := t.mutex(name)
+	l.Lock()
+	return l.Unlock
+}
+
+// mutex returns the lock of a resource by given name.
+func (t *Turns) mutex(name string) *sync.Mutex {
 	t.mu.Lock()
+	defer t.mu.Unlock()
 	l, ok := t.m[name]
 	if !ok {
 		l = &sync.Mutex{}
 		t.m[name] = l
 	}
-	t.mu.Unlock()
-
-	l.Lock()
-	return l.Unlock
+	return l
 }
 
 type IBowStorage interface {
@@ -131,6 +136,10 @@ func (b *BowStorage) GetTenant() string {
 	return b.tenant
 }
 
+func (b *BowStorage) GetEcId() string {
+	return b.ecId
+}
+
 // LockWrites serialises the read-modify-writes of one store (cpmeta/0 and the rows): the MQTT import,
 // the Excel upload and the raw-data delete of the same ecId (known-errors #33, #34). It returns the unlock function.
 func (b *BowStorage) LockWrites() func() {
@@ -142,6 +151,9 @@ func (b *BowStorage) SetLines(line []*model.RawSourceLine) error {
 }
 
 func (b *BowStorage) SetLinesRaw(bucket string, line []*model.RawSourceLine) error {
+	if err := b.discardDaySums(line); err != nil {
+		return err
+	}
 	i := make([]interface{}, len(line))
 	for l := range line {
 		i[l] = line[l]
@@ -150,6 +162,9 @@ func (b *BowStorage) SetLinesRaw(bucket string, line []*model.RawSourceLine) err
 }
 
 func (b *BowStorage) SetLine(line *model.RawSourceLine) error {
+	if err := b.discardDaySums([]*model.RawSourceLine{line}); err != nil {
+		return err
+	}
 	return b.db.Bucket("rawdata").Put(line)
 }
 
