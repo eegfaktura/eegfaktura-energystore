@@ -43,14 +43,15 @@ func addQoV(count, qov []uint8, row []int) ([]uint8, []uint8) {
 	return count, qov
 }
 
-// slot returns value with the quarter hours and the QoV of column i. The QoV follows v3's QualityRules.mergeQov
-// (1 is neutral, otherwise the worst wins): over QoVs of 1..3 that is the largest, and 1 when nothing arrived.
-func slot(count, qov []uint8, i int, value float64) *model.DailySlot {
-	s := &model.DailySlot{Value: value, QoV: 1}
+// appendSlot appends value with the quarter hours and the QoV of column i to c. The QoV follows v3's
+// QualityRules.mergeQov (1 is neutral, otherwise the worst wins): over QoVs of 1..3 that is the largest, and 1
+// when nothing arrived.
+func appendSlot(c *model.DailyColumn, count, qov []uint8, i int, value float64) {
+	n, q := 0, 1
 	if i < len(count) && count[i] > 0 {
-		s.QuarterHours, s.QoV = int(count[i]), int(qov[i])
+		n, q = int(count[i]), int(qov[i])
 	}
-	return s
+	c.Value, c.QuarterHours, c.QoV = append(c.Value, value), append(c.QuarterHours, n), append(c.QoV, q)
 }
 
 // encode appends the four columns as uint32 length and bytes, little endian.

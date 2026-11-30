@@ -35,11 +35,83 @@ func dailyMeters() []*model.DailyMeter {
 		&model.DailyMeter{MeterId: "P0", From: ms(2025, 8, 20), Until: ms(2025, 8, 20)})
 }
 
-func dailyYear(t *testing.T) []*model.DailyMeter {
+// testSlot and testDay are one day of the compact answer, read back per day (testDays).
+type testSlot struct {
+	Value             float64
+	QuarterHours, QoV int
+}
+
+type testDay struct {
+	Date                                             string
+	Consumption, Allocation, Utilization, Production *testSlot
+}
+
+type testMeter struct {
+	MeterId string
+	Days    []testDay
+}
+
+// dailyValues runs the daily values of first..last for meters as the endpoint does: LoadDaily, then Meter per
+// entry.
+func dailyValues(t *testing.T, first, last time.Time, meters []*model.DailyMeter) []*model.DailyMeterValues {
 	t.Helper()
-	meters := dailyMeters()
-	require.NoError(t, DailyValues(dashTenant, dashEcId, dayOf(2025, 1, 1), dayOf(2025, 12, 31), meters))
-	return meters
+	d, err := LoadDaily(dashTenant, dashEcId, first, last, len(meters))
+	require.NoError(t, err)
+	var out []*model.DailyMeterValues
+	for _, m := range meters {
+		out = append(out, d.Meter(m))
+	}
+	return out
+}
+
+// testDays reads the compact form back per day: every column has as many elements as days from FirstDate, and
+// FirstDate is null exactly without days.
+func testDays(t *testing.T, values []*model.DailyMeterValues) []testMeter {
+	t.Helper()
+	var out []testMeter
+	for _, v := range values {
+		c := v.Columns
+		n := -1
+		for _, col := range []*model.DailyColumn{c.Consumption, c.Allocation, c.Utilization, c.Production} {
+			if col == nil {
+				continue
+			}
+			require.NotNil(t, col.Value, v.MeterId)
+			require.NotNil(t, col.QuarterHours, v.MeterId)
+			require.NotNil(t, col.QoV, v.MeterId)
+			if n < 0 {
+				n = len(col.Value)
+			}
+			require.Len(t, col.Value, n, v.MeterId)
+			require.Len(t, col.QuarterHours, n, v.MeterId)
+			require.Len(t, col.QoV, n, v.MeterId)
+		}
+		m := testMeter{MeterId: v.MeterId, Days: []testDay{}}
+		n = max(n, 0)
+		require.Equal(t, n > 0, v.FirstDate != nil, v.MeterId)
+		if v.FirstDate != nil {
+			first, err := time.ParseInLocation(time.DateOnly, *v.FirstDate, time.Local)
+			require.NoError(t, err)
+			slot := func(col *model.DailyColumn, k int) *testSlot {
+				if col == nil {
+					return nil
+				}
+				return &testSlot{col.Value[k], col.QuarterHours[k], col.QoV[k]}
+			}
+			for k := 0; k < n; k++ {
+				m.Days = append(m.Days, testDay{Date: first.AddDate(0, 0, k).Format(time.DateOnly),
+					Consumption: slot(c.Consumption, k), Allocation: slot(c.Allocation, k),
+					Utilization: slot(c.Utilization, k), Production: slot(c.Production, k)})
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func dailyYear(t *testing.T) []*model.DailyMeterValues {
+	t.Helper()
+	return dailyValues(t, dayOf(2025, 1, 1), dayOf(2025, 12, 31), dailyMeters())
 }
 
 // monthReports runs /report YM of every month of 2025 with the windows of meters.
@@ -66,17 +138,17 @@ func at(v []float64, i int) float64 {
 
 // requireAsReport: every listed day has the values of /report YM for the day, every day of 2025 not listed has 0
 // there.
-func requireAsReport(t *testing.T, meters []*model.DailyMeter, reports [12]*model.ReportResponse) {
+func requireAsReport(t *testing.T, values []*model.DailyMeterValues, reports [12]*model.ReportResponse) {
 	t.Helper()
-	for k, m := range meters {
-		listed := map[string]model.DailyDay{}
+	for k, m := range testDays(t, values) {
+		listed := map[string]testDay{}
 		for _, d := range m.Days {
 			listed[d.Date] = d
 		}
 		for day := dayOf(2025, 1, 1); day.Year() == 2025; day = day.AddDate(0, 0, 1) {
 			in := reports[day.Month()-1].ParticipantReports[k].Meters[0].Report.Intermediate
 			i, d := day.Day()-1, listed[day.Format(time.DateOnly)]
-			value := func(s *model.DailySlot) float64 {
+			value := func(s *testSlot) float64 {
 				if s == nil {
 					return 0
 				}
@@ -124,23 +196,24 @@ func TestDailyValuesAsReport(t *testing.T) {
 	empty, filled := dailyYear(t), dailyYear(t)
 	assert.Equal(t, 335, storedDaySums(t, db), "up to 1 Dec, the last day with rows")
 	want, _ := json.Marshal(fromRows)
-	for name, got := range map[string][]*model.DailyMeter{"empty store": empty, "filled store": filled} {
+	for name, got := range map[string][]*model.DailyMeterValues{"empty store": empty, "filled store": filled} {
 		b, _ := json.Marshal(got)
 		require.Equal(t, string(want), string(b), name)
 	}
 	requireAsReport(t, filled, monthReports(t, db, dailyMeters()))
 
 	days := map[string]int{}
-	for k, m := range filled {
+	filledDays := testDays(t, filled)
+	for k, m := range filledDays {
 		days[fmt.Sprint(k, m.MeterId)] = len(m.Days)
 		for _, d := range m.Days {
 			day, err := time.ParseInLocation(time.DateOnly, d.Date, time.Local)
 			require.NoError(t, err)
 			meta := dashMeta()[map[string]int{"C0": 0, "C1": 1, "C2": 2, "P0": 3, "P1": 4}[m.MeterId]]
-			slots := []*model.DailySlot{d.Consumption, d.Allocation, d.Utilization}
+			slots := []*testSlot{d.Consumption, d.Allocation, d.Utilization}
 			width := 3
 			if meta.Dir == model.PRODUCER_DIRECTION {
-				slots, width = []*model.DailySlot{d.Production, d.Allocation}, 2
+				slots, width = []*testSlot{d.Production, d.Allocation}, 2
 			}
 			for c, s := range slots {
 				n, qov := expectedQuality(byDay[day.Format("2006/01/02")], width == 3, width*meta.SourceIdx+c)
@@ -153,8 +226,8 @@ func TestDailyValuesAsReport(t *testing.T) {
 	assert.Equal(t, map[string]int{"0C0": 365, "1C1": 191, "2C2": 236, "3P0": 365, "4P1": 211, "5NODATA": 0,
 		"6C0": 79, "7C1": 31, "8P0": 0}, days)
 
-	c0 := map[string]model.DailyDay{}
-	for _, d := range filled[0].Days {
+	c0 := map[string]testDay{}
+	for _, d := range filledDays[0].Days {
 		c0[d.Date] = d
 	}
 	for date, want := range map[string]int{"2025-01-01": 0, "2025-02-03": 0, "2025-03-30": 92, "2025-06-15": 0,
@@ -162,8 +235,8 @@ func TestDailyValuesAsReport(t *testing.T) {
 		assert.LessOrEqual(t, c0[date].Consumption.QuarterHours, want, date) // a random QoV 0 may take one
 		assert.GreaterOrEqual(t, c0[date].Consumption.QuarterHours, want-2, date)
 	}
-	assert.Equal(t, model.DailySlot{QoV: 1}, *c0["2025-06-15"].Consumption, "a day without rows")
-	assert.Equal(t, model.DailySlot{Value: c0["2025-02-03"].Consumption.Value, QoV: 1}, *c0["2025-02-03"].Consumption,
+	assert.Equal(t, testSlot{QoV: 1}, *c0["2025-06-15"].Consumption, "a day without rows")
+	assert.Equal(t, testSlot{Value: c0["2025-02-03"].Consumption.Value, QoV: 1}, *c0["2025-02-03"].Consumption,
 		"rows without QoV (February) count as not arrived")
 }
 
@@ -172,21 +245,21 @@ func TestDailyValuesAfterWrite(t *testing.T) {
 	db := dashStore(t, dashRows(dashLastQH))
 	setDaySums(t, true)
 	day := dayOf(2025, 5, 2)
-	meters := func() []*model.DailyMeter {
-		m := []*model.DailyMeter{{MeterId: "C0", From: day.UnixMilli(), Until: day.UnixMilli()}}
-		require.NoError(t, DailyValues(dashTenant, dashEcId, day, day, m))
-		require.Len(t, m[0].Days, 1)
+	meters := func() []*model.DailyMeterValues {
+		m := dailyValues(t, day, day, []*model.DailyMeter{{MeterId: "C0", From: day.UnixMilli(), Until: day.UnixMilli()}})
+		require.Len(t, testDays(t, m)[0].Days, 1)
 		return m
 	}
-	before := meters()[0].Days[0].Consumption
+	before := testDays(t, meters())[0].Days[0].Consumption
 	require.NoError(t, db.SetLines([]*model.RawSourceLine{{Id: "CP/2025/05/02/12/00/00",
 		Consumers: []float64{1000, 0, 0, 0, 0, 0, 0, 0, 0}, QoVConsumers: []int{3, 0, 0, 0, 0, 0, 0, 0, 0}}}))
 	after := meters()
-	assert.Greater(t, after[0].Days[0].Consumption.Value, before.Value+900)
-	assert.Equal(t, 3, after[0].Days[0].Consumption.QoV)
+	afterDay := testDays(t, after)[0].Days[0]
+	assert.Greater(t, afterDay.Consumption.Value, before.Value+900)
+	assert.Equal(t, 3, afterDay.Consumption.QoV)
 	report := mayReport(t, periodReport(t, db, 'M', 2025, 5, &model.ReportResponse{ParticipantReports: []model.ParticipantReport{
 		{ParticipantId: "C0", Meters: []*model.MeterReport{{MeterId: "C0", From: day.UnixMilli(), Until: day.UnixMilli()}}}}}))
-	assert.Equal(t, report.ParticipantReports[0].Meters[0].Report.Intermediate.Consumption[1], after[0].Days[0].Consumption.Value)
+	assert.Equal(t, report.ParticipantReports[0].Meters[0].Report.Intermediate.Consumption[1], afterDay.Consumption.Value)
 
 	setDaySums(t, false)
 	assert.Equal(t, after, meters(), "as computed from the rows")
@@ -217,29 +290,42 @@ func TestDailyValuesQuality(t *testing.T) {
 	}
 	dashStore(t, lines)
 	setDaySums(t, true)
-	meters := []*model.DailyMeter{
+	got := testDays(t, dailyValues(t, day, day, []*model.DailyMeter{
 		{MeterId: "C0", From: day.UnixMilli(), Until: day.UnixMilli()},
-		{MeterId: "P0", From: day.UnixMilli(), Until: day.UnixMilli()}}
-	require.NoError(t, DailyValues(dashTenant, dashEcId, day, day, meters))
-	c, p := meters[0].Days[0], meters[1].Days[0]
-	assert.Equal(t, model.DailySlot{Value: 92, QuarterHours: 76, QoV: 1}, *c.Consumption)
-	assert.Equal(t, model.DailySlot{Value: 46, QuarterHours: 76, QoV: 2}, *c.Allocation)
-	assert.Equal(t, model.DailySlot{Value: 23, QuarterHours: 76, QoV: 3}, *c.Utilization)
-	assert.Equal(t, model.DailySlot{Value: 184, QuarterHours: 92, QoV: 1}, *p.Production)
-	assert.Equal(t, model.DailySlot{Value: 0, QuarterHours: 0, QoV: 1}, *p.Allocation)
+		{MeterId: "P0", From: day.UnixMilli(), Until: day.UnixMilli()}}))
+	c, p := got[0].Days[0], got[1].Days[0]
+	assert.Equal(t, testSlot{Value: 92, QuarterHours: 76, QoV: 1}, *c.Consumption)
+	assert.Equal(t, testSlot{Value: 46, QuarterHours: 76, QoV: 2}, *c.Allocation)
+	assert.Equal(t, testSlot{Value: 23, QuarterHours: 76, QoV: 3}, *c.Utilization)
+	assert.Equal(t, testSlot{Value: 184, QuarterHours: 92, QoV: 1}, *p.Production)
+	assert.Equal(t, testSlot{Value: 0, QuarterHours: 0, QoV: 1}, *p.Allocation)
 	assert.Nil(t, c.Production)
 	assert.Nil(t, p.Consumption)
 }
 
-// A community without meta record gets empty days and no stored sums, as /report gives it no values.
+// A community without meta record gets no days, no columns and no stored sums, as /report gives it no values.
 func TestDailyValuesWithoutMeta(t *testing.T) {
 	db := testsupport.TempStore(t, dashTenant, dashEcId)
 	setDaySums(t, true)
-	meters := []*model.DailyMeter{{MeterId: "C0", From: dayOf(2025, 1, 1).UnixMilli(), Until: dayOf(2025, 1, 31).UnixMilli()}}
-	require.NoError(t, DailyValues(dashTenant, dashEcId, dayOf(2025, 1, 1), dayOf(2025, 1, 31), meters))
-	assert.NotNil(t, meters[0].Days)
-	assert.Empty(t, meters[0].Days)
+	from, until := dayOf(2025, 1, 1).UnixMilli(), dayOf(2025, 1, 31).UnixMilli()
+	got := dailyValues(t, dayOf(2025, 1, 1), dayOf(2025, 1, 31), []*model.DailyMeter{{MeterId: "C0", From: from, Until: until}})
+	b, err := json.Marshal(got[0])
+	require.NoError(t, err)
+	assert.JSONEq(t, fmt.Sprintf(`{"meterId":"C0","from":%d,"until":%d,"firstDate":null,"columns":{}}`, from, until), string(b))
 	assert.Zero(t, storedDaySums(t, db))
+}
+
+// A meter with an empty window (P0 on 20 Aug only, no 00:00 row) has its columns with empty arrays, not null.
+func TestDailyValuesEmptyWindow(t *testing.T) {
+	dashStore(t, dashRows(dashLastQH))
+	setDaySums(t, true)
+	day := dayOf(2025, 8, 20).UnixMilli()
+	got := dailyValues(t, dayOf(2025, 8, 1), dayOf(2025, 8, 31), []*model.DailyMeter{{MeterId: "P0", From: day, Until: day}})
+	b, err := json.Marshal(got[0])
+	require.NoError(t, err)
+	empty := `{"value":[],"quarterHours":[],"qov":[]}`
+	assert.JSONEq(t, fmt.Sprintf(`{"meterId":"P0","from":%d,"until":%d,"firstDate":null,`+
+		`"columns":{"production":%s,"allocation":%s}}`, day, day, empty, empty), string(b))
 }
 
 // The Until check of /report YM: on the 1st of a month the day counts without its 00:00 row, on other days not.
@@ -255,13 +341,13 @@ func TestDailyValuesUntilWithoutMidnightRow(t *testing.T) {
 	setDaySums(t, true)
 	ms := func(d int) int64 { return dayOf(2025, 9, d).UnixMilli() }
 	meters := []*model.DailyMeter{{MeterId: "C0", From: ms(1), Until: ms(1)}, {MeterId: "C0", From: ms(1), Until: ms(2)}}
-	require.NoError(t, DailyValues(dashTenant, dashEcId, dayOf(2025, 9, 1), dayOf(2025, 9, 2), meters))
-	require.Len(t, meters[0].Days, 1, "1 Sep counts")
-	require.Len(t, meters[1].Days, 1, "2 Sep does not")
-	assert.Equal(t, 95, meters[0].Days[0].Consumption.QuarterHours)
+	got := testDays(t, dailyValues(t, dayOf(2025, 9, 1), dayOf(2025, 9, 2), meters))
+	require.Len(t, got[0].Days, 1, "1 Sep counts")
+	require.Len(t, got[1].Days, 1, "2 Sep does not")
+	assert.Equal(t, 95, got[0].Days[0].Consumption.QuarterHours)
 	sep := monthReports(t, db, meters)[8]
 	in := sep.ParticipantReports[1].Meters[0].Report.Intermediate
-	assert.Equal(t, in.Consumption[0], meters[1].Days[0].Consumption.Value)
+	assert.Equal(t, in.Consumption[0], got[1].Days[0].Consumption.Value)
 	assert.Equal(t, 0.0, at(in.Consumption, 1), "/report does not count 2 Sep either")
 }
 
@@ -269,6 +355,8 @@ func TestDailyValuesUntilWithoutMidnightRow(t *testing.T) {
 func TestDailyValuesWithoutMeters(t *testing.T) {
 	db := dashStore(t, dashRows("CP/2025/01/03/00/00/00"))
 	setDaySums(t, true)
-	require.NoError(t, DailyValues(dashTenant, dashEcId, dayOf(2025, 1, 1), dayOf(2025, 1, 31), nil))
+	d, err := LoadDaily(dashTenant, dashEcId, dayOf(2025, 1, 1), dayOf(2025, 1, 31), 0)
+	require.NoError(t, err)
+	assert.Empty(t, d.sums)
 	assert.Zero(t, storedDaySums(t, db))
 }

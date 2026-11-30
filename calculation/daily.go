@@ -16,6 +16,10 @@ import (
 // call. Caller: eegfaktura-v3, for the day level only (the monthly /report and /raw calls of DailySums.kt and the
 // day values of energy_quality_daily; not its hour and quarter-hour qualities). The values are those of /report YM
 // for the day, bit for bit.
+//
+// Memory: LoadDaily keeps the day sums of the range (2,500 metering points over a year: about 25 MB, twice that
+// while loading), Meter computes one meter entry from them; the endpoint writes each entry and drops it
+// (rest/daily.go).
 
 // DailyMaxDays bounds a request to a year, leap day included: v3 reads at most a year per view.
 const DailyMaxDays = 366
@@ -24,49 +28,84 @@ const DailyMaxDays = 366
 // community (2,630 with the inactive ones, November 2026), so a point may come with a second window.
 const DailyMaxMeters = 10000
 
-// DailyMaxMeterDays bounds the answer: meter entries times days. One meter day is about 170 bytes of JSON, so
-// at most about 340 MB; the largest community over a year is about 960,000 (165 MB), over a month 25 times less.
+// DailyMaxMeterDays bounds the CPU time of a request (and the size of its answer): meter entries times days. Not
+// the memory any more: the answer is streamed. About 45 bytes of JSON per meter day, at most about 90 MB; the
+// largest community over a year is about 960,000 meter days (0.6 s, measured with 912,500), over a month 25 times
+// less.
 const DailyMaxMeterDays = 2000000
 
-// DailyValues fills the Days of meters for the local days first..last from the day sums (computed from the rows
-// with daysums.enabled off). A metering point without meta record (no energy received yet) and a community
-// without any meta record get no days, as /report gives them no values.
-func DailyValues(tenant, ecid string, first, last time.Time, meters []*model.DailyMeter) error {
-	if len(meters) == 0 {
-		return nil
-	}
-	windows := make([]dayWindow, len(meters))
-	for i, m := range meters {
-		m.Days = []model.DailyDay{}
-		windows[i] = newDayWindow(m.From, m.Until)
+// Daily holds the day sums of a request's range, one per local day from first on, with the time /report hands
+// each day to its From/Until check.
+type Daily struct {
+	first   time.Time
+	cpMeta  map[string]*model.CounterPointMeta
+	at      []time.Time
+	sums    []*daySum
+	results []*calcResults
+}
+
+// LoadDaily reads the day sums of the local days first..last (computed from the rows with daysums.enabled off)
+// for meters meter entries. Without entries and for a community without meta record it reads no sums: no store
+// work, and /report gives such a community no values.
+func LoadDaily(tenant, ecid string, first, last time.Time, meters int) (*Daily, error) {
+	d := &Daily{first: first}
+	if meters == 0 {
+		return d, nil
 	}
 	db, err := ebow.OpenStorage(tenant, ecid)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer db.Close()
 
-	cpMeta, _, err := store.GetMetaInfo(db)
-	if err != nil && !errors.Is(err, ebow.ErrNotFound) {
-		return err
+	if d.cpMeta, _, err = store.GetMetaInfo(db); err != nil && !errors.Is(err, ebow.ErrNotFound) {
+		return nil, err
 	}
-	if len(cpMeta) == 0 {
-		return nil
+	if len(d.cpMeta) == 0 {
+		return d, nil
 	}
-	sums, err := dailySums(db, first, last)
-	if err != nil {
-		return err
+	if d.sums, err = dailySums(db, first, last); err != nil {
+		return nil, err
 	}
-	for i, d := range sums {
-		day := first.AddDate(0, 0, i)
-		at, date, results := d.reportTime(day), day.Format(time.DateOnly), d.results()
-		for j, m := range meters {
-			if meta, ok := cpMeta[m.MeterId]; ok && windows[j].counts(at) {
-				m.Days = append(m.Days, d.meterDay(date, meta, results))
-			}
+	for i, s := range d.sums {
+		d.at = append(d.at, s.reportTime(first.AddDate(0, 0, i)))
+		d.results = append(d.results, s.results())
+	}
+	return d, nil
+}
+
+// Meter computes the days of one meter entry: the days whose report time lies in the window (dayWindow, as
+// /report YM). They are consecutive: a day's report time lies within the day, so every day strictly between the
+// window's first and last day counts, the first day counts, and only the last may be left out (261130-mm1). A
+// metering point without meta record gets no columns.
+func (d *Daily) Meter(m *model.DailyMeter) *model.DailyMeterValues {
+	out := &model.DailyMeterValues{MeterId: m.MeterId, From: m.From, Until: m.Until}
+	meta, ok := d.cpMeta[m.MeterId]
+	if !ok {
+		return out
+	}
+	column := func() *model.DailyColumn {
+		return &model.DailyColumn{Value: []float64{}, QuarterHours: []int{}, QoV: []int{}}
+	}
+	c := &out.Columns
+	switch meta.Dir {
+	case model.CONSUMER_DIRECTION:
+		c.Consumption, c.Allocation, c.Utilization = column(), column(), column()
+	case model.PRODUCER_DIRECTION:
+		c.Production, c.Allocation = column(), column()
+	}
+	window := newDayWindow(m.From, m.Until)
+	for i, s := range d.sums {
+		if !window.counts(d.at[i]) {
+			continue
 		}
+		if out.FirstDate == nil {
+			date := d.first.AddDate(0, 0, i).Format(time.DateOnly)
+			out.FirstDate = &date
+		}
+		s.appendMeterDay(c, meta, d.results[i])
 	}
-	return nil
+	return out
 }
 
 // dailySums are the day sums of first..last, one per day; with the switch off computed from the rows and not
@@ -98,20 +137,19 @@ func (d *daySum) reportTime(day time.Time) time.Time {
 	return d.first
 }
 
-// meterDay is the day of one metering point, its values computed as participantReport adds a day to the empty
-// intermediate values of /report YM: a consumer's rounded to 6 digits, a producer's added to 0.
-func (d *daySum) meterDay(date string, meta *model.CounterPointMeta, r *calcResults) model.DailyDay {
-	out := model.DailyDay{Date: date}
+// appendMeterDay appends the day of one metering point to its columns, the values computed as participantReport
+// adds a day to the empty intermediate values of /report YM: a consumer's rounded to 6 digits, a producer's added
+// to 0.
+func (d *daySum) appendMeterDay(c *model.DailyColumns, meta *model.CounterPointMeta, r *calcResults) {
 	q, i := &d.quality, meta.SourceIdx
 	switch meta.Dir {
 	case model.CONSUMER_DIRECTION:
 		value := func(m *model.Matrix) float64 { return utils.RoundToFixed(0+m.GetElm(i, 0), 6) }
-		out.Consumption = slot(q.consCount, q.consQoV, 3*i, value(r.rCons))
-		out.Allocation = slot(q.consCount, q.consQoV, 3*i+1, value(r.rShar))
-		out.Utilization = slot(q.consCount, q.consQoV, 3*i+2, value(r.rAlloc))
+		appendSlot(c.Consumption, q.consCount, q.consQoV, 3*i, value(r.rCons))
+		appendSlot(c.Allocation, q.consCount, q.consQoV, 3*i+1, value(r.rShar))
+		appendSlot(c.Utilization, q.consCount, q.consQoV, 3*i+2, value(r.rAlloc))
 	case model.PRODUCER_DIRECTION:
-		out.Production = slot(q.prodCount, q.prodQoV, 2*i, 0+r.rProd.GetElm(i, 0))
-		out.Allocation = slot(q.prodCount, q.prodQoV, 2*i+1, 0+r.rDist.GetElm(i, 0))
+		appendSlot(c.Production, q.prodCount, q.prodQoV, 2*i, 0+r.rProd.GetElm(i, 0))
+		appendSlot(c.Allocation, q.prodCount, q.prodQoV, 2*i+1, 0+r.rDist.GetElm(i, 0))
 	}
-	return out
 }

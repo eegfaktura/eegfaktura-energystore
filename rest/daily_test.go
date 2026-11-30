@@ -25,9 +25,9 @@ func threeDays(cp string) string {
 	return `{"from":"2026-05-31","to":"2026-06-02","meters":[{"meterId":"` + cp + `"}]}`
 }
 
-func daily(t *testing.T, rec interface{ Bytes() []byte }) model.DailyReport {
+func daily(t *testing.T, rec interface{ Bytes() []byte }) model.DailyAnswer {
 	t.Helper()
-	var r model.DailyReport
+	var r model.DailyAnswer
 	require.NoError(t, json.Unmarshal(rec.Bytes(), &r))
 	return r
 }
@@ -37,26 +37,33 @@ func TestDailyAnswersAsReport(t *testing.T) {
 	h := apitest.Router()
 	rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/daily", Header: appHeader(), Body: threeDays(meter)})
 	require.Equal(t, 200, rec.Code, rec.Body.String())
+	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
 	got := daily(t, rec.Body)
 	require.Len(t, got.Meters, 1)
 	m := got.Meters[0]
 	assert.Equal(t, ms(day.AddDate(0, 0, -1)), m.From, "no window: the whole range")
 	assert.Equal(t, ms(day.AddDate(0, 0, 1)), m.Until)
-	require.Len(t, m.Days, 3)
-	assert.Equal(t, []string{"2026-05-31", "2026-06-01", "2026-06-02"}, []string{m.Days[0].Date, m.Days[1].Date, m.Days[2].Date})
-	assert.Equal(t, model.DailySlot{QoV: 1}, *m.Days[0].Consumption, "a day without rows")
-	assert.Equal(t, 96, m.Days[1].Consumption.QuarterHours)
-	assert.Equal(t, 1, m.Days[1].Consumption.QoV)
-	assert.Nil(t, m.Days[1].Production)
+	require.NotNil(t, m.FirstDate)
+	assert.Equal(t, "2026-05-31", *m.FirstDate, "three days from 31 May")
+	c := m.Columns.Consumption
+	require.NotNil(t, c)
+	assert.Equal(t, []int{0, 96, 0}, c.QuarterHours, "31 May and 2 June without rows")
+	assert.Equal(t, []int{1, 1, 1}, c.QoV)
+	assert.Equal(t, 0.0, c.Value[0])
+	assert.Nil(t, m.Columns.Production)
+	for _, col := range []*model.DailyColumn{m.Columns.Allocation, m.Columns.Utilization} {
+		require.NotNil(t, col)
+		assert.Len(t, col.Value, 3)
+	}
 
 	var report model.ReportResponse
 	rec = apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/report", Header: appHeader(), Body: routes()[0].body})
 	require.Equal(t, 200, rec.Code)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &report))
 	in := report.ParticipantReports[0].Meters[0].Report.Intermediate
-	assert.Equal(t, in.Consumption[0], m.Days[1].Consumption.Value)
-	assert.Equal(t, in.Allocation[0], m.Days[1].Allocation.Value)
-	assert.Equal(t, in.Utilization[0], m.Days[1].Utilization.Value)
+	assert.Equal(t, in.Consumption[0], c.Value[1])
+	assert.Equal(t, in.Allocation[0], m.Columns.Allocation.Value[1])
+	assert.Equal(t, in.Utilization[0], m.Columns.Utilization.Value[1])
 }
 
 func TestDailyRange(t *testing.T) {
@@ -100,7 +107,9 @@ func TestDailyEcIdAsReport(t *testing.T) {
 		rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ec + "/daily", Header: appHeader(), Body: dailyBody(meter)})
 		assert.Equal(t, report.Code, rec.Code, "%s: %s", ec, rec.Body.String())
 		if rec.Code == 200 {
-			assert.Empty(t, daily(t, rec.Body).Meters[0].Days, "%s: no energy, no days", ec)
+			m := daily(t, rec.Body).Meters[0]
+			assert.Nil(t, m.FirstDate, "%s: no energy, no days", ec)
+			assert.Equal(t, model.DailyColumns{}, m.Columns, "%s: no energy, no columns", ec)
 		}
 	}
 }
@@ -115,8 +124,9 @@ func TestDailyMemberWindow(t *testing.T) {
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 		m := daily(t, rec.Body).Meters[0]
 		assert.Equal(t, [2]int64{ms(day), ms(day)}, [2]int64{m.From, m.Until})
-		require.Len(t, m.Days, 1)
-		assert.Equal(t, "2026-06-01", m.Days[0].Date)
+		require.NotNil(t, m.FirstDate)
+		assert.Equal(t, "2026-06-01", *m.FirstDate)
+		assert.Len(t, m.Columns.Consumption.Value, 1)
 	}
 }
 
