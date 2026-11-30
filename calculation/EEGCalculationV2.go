@@ -157,7 +157,7 @@ var ConvertToMeterMap = func(report *model.ReportResponse) reportValues {
 
 func calcDailyScope(iter ValueIterator, allocFunc AllocationHandlerV2, metaInfo *model.CounterPointMetaInfo,
 	startDay time.Time, rowPrefix string, windows []timeWindowRange,
-	dayCb func(day time.Time, results *calcResults, windowResults map[string]*calcResults) error) error {
+	dayCb dayCallback) error {
 	daySummary := newCalcResult(metaInfo)
 	dayWindowSums := map[string]*calcResults{}
 	day := startDay
@@ -218,11 +218,9 @@ func CalculateMonthlyPeriodV2(db *ebow.BowStorage, report *model.ReportResponse,
 
 	reportValues := ConvertToMeterMap(report)
 
-	iter := db.GetLinePrefix(fmt.Sprintf("%s/%d/%.2d/", rowPrefix, year, segment))
-	defer iter.Close()
-
 	startDate := time.Date(year, time.Month(segment), 1, 0, 0, 0, 0, time.Local)
-	return calcParticipantReport(iter, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, startDate, func(currentDate time.Time) int {
+	rows := func() ebow.IRange { return db.GetLinePrefix(fmt.Sprintf("%s/%d/%.2d/", rowPrefix, year, segment)) }
+	return calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, year, startDate, startDate.AddDate(0, 1, -1), rows, func(currentDate time.Time) int {
 		return currentDate.Day()
 	})
 }
@@ -236,16 +234,17 @@ func CalculateBiAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse
 
 	reportValues := ConvertToMeterMap(report)
 
-	iter := db.GetLineRange(rowPrefix,
-		fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*6)+1),
-		fmt.Sprintf("%.4d/%.2d/", year, segment*6),
-	)
-	defer iter.Close()
+	rows := func() ebow.IRange {
+		return db.GetLineRange(rowPrefix,
+			fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*6)+1),
+			fmt.Sprintf("%.4d/%.2d/", year, segment*6),
+		)
+	}
 
 	startDate := time.Date(year, time.Month(((segment-1)*6)+1), 1, 0, 0, 0, 0, time.Local)
 	_, startWeek := startDate.ISOWeek()
 
-	err = calcParticipantReport(iter, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, startDate, func(currentDate time.Time) int {
+	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, year, startDate, startDate.AddDate(0, 6, -1), rows, func(currentDate time.Time) int {
 		_, week := currentDate.ISOWeek()
 		a := week - startWeek
 		b := 53
@@ -263,16 +262,17 @@ func CalculateQuarterlyPeriodV2(db *ebow.BowStorage, report *model.ReportRespons
 
 	reportValues := ConvertToMeterMap(report)
 
-	iter := db.GetLineRange(rowPrefix,
-		fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*3)+1),
-		fmt.Sprintf("%.4d/%.2d/", year, segment*3),
-	)
-	defer iter.Close()
+	rows := func() ebow.IRange {
+		return db.GetLineRange(rowPrefix,
+			fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*3)+1),
+			fmt.Sprintf("%.4d/%.2d/", year, segment*3),
+		)
+	}
 
 	startDate := time.Date(year, time.Month(((segment-1)*3)+1), 1, 0, 0, 0, 0, time.Local)
 	_, startWeek := startDate.ISOWeek()
 
-	err = calcParticipantReport(iter, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, startDate, func(currentDate time.Time) int {
+	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, year, startDate, startDate.AddDate(0, 3, -1), rows, func(currentDate time.Time) int {
 		_, week := currentDate.ISOWeek()
 		a := week - startWeek
 		b := 52
@@ -290,13 +290,12 @@ func CalculateAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, 
 
 	reportValues := ConvertToMeterMap(report)
 
-	iter := db.GetLinePrefix(fmt.Sprintf("%s/%d/", rowPrefix, year))
-	defer iter.Close()
+	rows := func() ebow.IRange { return db.GetLinePrefix(fmt.Sprintf("%s/%d/", rowPrefix, year)) }
 
 	startDate := time.Date(year, time.Month(1), 1, 0, 0, 0, 0, time.Local)
 	startMonth := startDate.Month()
 
-	err = calcParticipantReport(iter, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, startDate, func(currentDate time.Time) int {
+	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, year, startDate, startDate.AddDate(1, 0, -1), rows, func(currentDate time.Time) int {
 		month := currentDate.Month()
 		a := int(month - startMonth)
 		b := 12
@@ -311,8 +310,19 @@ func calcParticipantReport(iter ebow.IRange,
 	cpMeta map[string]*model.CounterPointMeta,
 	metaInfo *model.CounterPointMetaInfo, rowPrefix string, startDate time.Time, switchIntermediate func(time.Time) int) error {
 	windows := distinctWindowRanges(reportValues.meters)
+	return participantReport(reportValues, cpMeta, switchIntermediate, func(dayCb dayCallback) error {
+		return calcDailyScope(iter, allocFunc, metaInfo, startDate, rowPrefix, windows, dayCb)
+	})
+}
+
+// dayCallback takes the summed values of one day (and of its time windows).
+type dayCallback = func(day time.Time, results *calcResults, windowResults map[string]*calcResults) error
+
+// participantReport adds every day that days hands over to the requested meters and rounds the result.
+func participantReport(reportValues *reportValues, cpMeta map[string]*model.CounterPointMeta,
+	switchIntermediate func(time.Time) int, days func(dayCallback) error) error {
 	bucketSums := map[*model.MeterReport]map[string]float64{}
-	err := calcDailyScope(iter, allocFunc, metaInfo, startDate, rowPrefix, windows,
+	err := days(
 		func(currentDate time.Time, summary *calcResults, windowResults map[string]*calcResults) error {
 			appendBucketsToParticipantMeter(windowResults, reportValues, cpMeta, currentDate, bucketSums)
 			err := appendEnergyToParticipantMeter(summary, reportValues, cpMeta, currentDate,

@@ -1,0 +1,277 @@
+package calculation
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"math"
+	"math/rand"
+	"time"
+
+	"github.com/spf13/viper"
+
+	"at.ourproject/energystore/internal/logging/glog"
+	"at.ourproject/energystore/model"
+	"at.ourproject/energystore/store/ebow"
+	"at.ourproject/energystore/utils"
+)
+
+// Day sums (concept "Tagessummen im energystore (v1)", approach B, platform#289): the report keeps what
+// calcDailyScope hands to the day callback for one calendar day, so a later report reads one entry per day
+// instead of 96 rows with the values of every metering point. Settings:
+//   - daysums.enabled (default true): read and store day sums; off, the report reads the rows as before.
+//     Writing rows drops the sums of their days in either case (store/ebow/daysum.go).
+//   - daysums.checkRate (default 0.01): share of reports that compute one stored day again from its rows.
+const (
+	daySumsEnabledKey   = "daysums.enabled"
+	daySumsCheckRateKey = "daysums.checkRate"
+	daySumVersion       = 1
+)
+
+// pickSample chooses the day the check computes again; tests replace it.
+var pickSample = rand.Intn
+
+// daySum is the day callback's input of one day: the rounded consumer values and the producer values, by
+// SourceIdx, and the first row of the day, whose time the callback compares with From/Until. A day without
+// rows has no first row and no values.
+type daySum struct {
+	firstId                       string
+	first                         time.Time
+	cons, shar, alloc, prod, dist []float64
+}
+
+func daySumsEnabled() bool {
+	return !viper.IsSet(daySumsEnabledKey) || viper.GetBool(daySumsEnabledKey)
+}
+
+func daySumCheckRate() float64 {
+	if !viper.IsSet(daySumsCheckRateKey) {
+		return 0.01
+	}
+	return viper.GetFloat64(daySumsCheckRateKey)
+}
+
+// encode: version byte, first row id (uint16 length), then cons, shar, alloc, prod, dist as uint32 length and
+// float64 values, little endian.
+func (d *daySum) encode() []byte {
+	buf := []byte{daySumVersion}
+	buf = binary.LittleEndian.AppendUint16(buf, uint16(len(d.firstId)))
+	buf = append(buf, d.firstId...)
+	for _, v := range [][]float64{d.cons, d.shar, d.alloc, d.prod, d.dist} {
+		buf = binary.LittleEndian.AppendUint32(buf, uint32(len(v)))
+		for _, f := range v {
+			buf = binary.LittleEndian.AppendUint64(buf, math.Float64bits(f))
+		}
+	}
+	return buf
+}
+
+var errDaySumFormat = errors.New("day sum: unknown format")
+
+func decodeDaySum(b []byte) (*daySum, error) {
+	if len(b) < 3 || b[0] != daySumVersion {
+		return nil, errDaySumFormat
+	}
+	n := int(binary.LittleEndian.Uint16(b[1:]))
+	if len(b) < 3+n {
+		return nil, errDaySumFormat
+	}
+	d := &daySum{firstId: string(b[3 : 3+n])}
+	b = b[3+n:]
+	for _, v := range []*[]float64{&d.cons, &d.shar, &d.alloc, &d.prod, &d.dist} {
+		if len(b) < 4 {
+			return nil, errDaySumFormat
+		}
+		l := int(binary.LittleEndian.Uint32(b))
+		if b = b[4:]; len(b) < 8*l {
+			return nil, errDaySumFormat
+		}
+		*v = make([]float64, l)
+		for i := range *v {
+			(*v)[i] = math.Float64frombits(binary.LittleEndian.Uint64(b[8*i:]))
+		}
+		b = b[8*l:]
+	}
+	if len(b) != 0 {
+		return nil, errDaySumFormat
+	}
+	if d.firstId != "" {
+		var err error
+		if d.first, err = utils.ConvertRowIdToTime("CP", d.firstId); err != nil {
+			return nil, errDaySumFormat
+		}
+	}
+	return d, nil
+}
+
+// results are the day's values as the day callback takes them; a SourceIdx past the end reads 0.
+func (d *daySum) results() *calcResults {
+	vector := func(v []float64) *model.Matrix { return model.MakeMatrix(v, len(v), 1) }
+	return &calcResults{rCons: vector(d.cons), rShar: vector(d.shar), rAlloc: vector(d.alloc),
+		rProd: vector(d.prod), rDist: vector(d.dist)}
+}
+
+// computeDaySum runs the loop of calcDailyScope over the rows of one day. The matrices grow with the rows
+// (no meta sizing), so the sum depends on the rows only; a metering point added later reads 0 in it.
+func computeDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time) (*daySum, error) {
+	iter := db.GetLinePrefix(fmt.Sprintf("CP/%.4d/%.2d/%.2d/", day.Year(), day.Month(), day.Day()))
+	defer iter.Close()
+	d := &daySum{}
+	results := newCalcResult(&model.CounterPointMetaInfo{})
+	var _line model.RawSourceLine
+	for iter.Next(&_line) {
+		line := _line.Copy(0)
+		ts, err := utils.ConvertRowIdToTime("CP", line.Id)
+		if err != nil {
+			continue
+		}
+		if d.firstId == "" {
+			d.firstId, d.first = line.Id, ts
+		}
+		if err := appendResults(&line, allocFunc, results); err != nil {
+			return nil, err
+		}
+	}
+	if err := iter.Err(); err != nil {
+		return nil, err
+	}
+	// the rounding of appendEnergyToParticipantMeter; it is idempotent, so rounding again there keeps the values
+	d.cons = results.rCons.RoundToFixed(6).Elements
+	d.shar = results.rShar.RoundToFixed(6).Elements
+	d.alloc = results.rAlloc.RoundToFixed(6).Elements
+	d.prod, d.dist = results.rProd.Elements, results.rDist.Elements
+	return d, nil
+}
+
+// lazyDaySum computes a day without a stored sum and stores it, under TryLockWrites: a writer cannot change
+// the rows between reading and storing. With the lock taken the report computes the day, stores nothing and
+// does not wait.
+func lazyDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time) (*daySum, error) {
+	unlock, ok := db.TryLockWrites()
+	if !ok {
+		return computeDaySum(db, allocFunc, day)
+	}
+	defer unlock()
+	key := ebow.DaySumKey(day)
+	if raw, err := db.GetDaySum(key); err == nil {
+		if d, err := decodeDaySum(raw); err == nil {
+			return d, nil
+		}
+	}
+	d, err := computeDaySum(db, allocFunc, day)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.PutDaySum(key, d.encode()); err != nil {
+		glog.Warningf("day sum %s not stored tenant=%s ecId=%s: %v", key, db.GetTenant(), db.GetEcId(), err)
+	}
+	return d, nil
+}
+
+// loadDaySums returns the day sums of first..last, one per day: stored ones read without a lock, missing
+// ones computed (and stored where possible). For daySumCheckRate of the reports one stored day is checked.
+func loadDaySums(db *ebow.BowStorage, allocFunc AllocationHandlerV2, first, last time.Time) ([]*daySum, error) {
+	stored, err := db.GetDaySums(ebow.DaySumKey(first), ebow.DaySumKey(last))
+	if err != nil {
+		return nil, err
+	}
+	var sums []*daySum
+	var fromStore []int
+	for day := first; !day.After(last); day = day.AddDate(0, 0, 1) {
+		if raw, ok := stored[ebow.DaySumKey(day)]; ok {
+			if d, err := decodeDaySum(raw); err == nil {
+				fromStore = append(fromStore, len(sums))
+				sums = append(sums, d)
+				continue
+			}
+		}
+		d, err := lazyDaySum(db, allocFunc, day)
+		if err != nil {
+			return nil, err
+		}
+		sums = append(sums, d)
+	}
+	if len(fromStore) > 0 && rand.Float64() < daySumCheckRate() {
+		i := fromStore[pickSample(len(fromStore))]
+		if fresh := checkDaySum(db, allocFunc, first.AddDate(0, 0, i)); fresh != nil {
+			sums[i] = fresh
+		}
+	}
+	return sums, nil
+}
+
+// checkDaySum computes a stored day again from its rows. On a difference it logs an error, drops the stored
+// sum and returns the computed one. It skips the check while a writer holds the lock (the rows may change).
+func checkDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time) *daySum {
+	unlock, ok := db.TryLockWrites()
+	if !ok {
+		return nil
+	}
+	defer unlock()
+	key := ebow.DaySumKey(day)
+	raw, err := db.GetDaySum(key)
+	if err != nil {
+		return nil
+	}
+	fresh, err := computeDaySum(db, allocFunc, day)
+	if err != nil || bytes.Equal(raw, fresh.encode()) {
+		return nil
+	}
+	glog.Errorf("day sum differs from its rows, discarded tenant=%s ecId=%s day=%s", db.GetTenant(), db.GetEcId(), key)
+	if err := db.DeleteDaySum(key); err != nil {
+		glog.Errorf("day sum %s not discarded tenant=%s ecId=%s: %v", key, db.GetTenant(), db.GetEcId(), err)
+	}
+	return fresh
+}
+
+// daySumScope hands the day sums to dayCb like calcDailyScope hands the rows' days: the first day runs with
+// startDay as its date, every other day with the time of its first row, a day without rows not at all
+// (except an empty first day, which runs with zeros).
+func daySumScope(sums []*daySum, metaInfo *model.CounterPointMetaInfo, startDay time.Time, dayCb dayCallback) error {
+	day := startDay
+	results := newCalcResult(metaInfo)
+	for _, d := range sums {
+		if d.firstId == "" {
+			continue
+		}
+		if d.first.YearDay() != day.YearDay() {
+			if err := dayCb(day, results, nil); err != nil {
+				glog.Errorf("Error Daily Summary: %s", err.Error())
+			}
+			day = d.first
+		}
+		results = d.results()
+	}
+	return dayCb(day, results, nil)
+}
+
+// calcPeriod runs the report of one period, first..last, from the day sums or, with time windows (ZVT), the
+// switch off, a segment outside the year or no meta record (no data ever imported), from the rows as before.
+func calcPeriod(db *ebow.BowStorage, reportValues *reportValues, allocFunc AllocationHandlerV2,
+	cpMeta map[string]*model.CounterPointMeta, metaInfo *model.CounterPointMetaInfo, year int, first, last time.Time,
+	rows func() ebow.IRange, switchIntermediate func(time.Time) int) error {
+	if first.Year() == year && len(cpMeta) > 0 && !hasTimeWindows(reportValues.meters) && daySumsEnabled() {
+		sums, err := loadDaySums(db, allocFunc, first, last)
+		if err != nil {
+			return err
+		}
+		return participantReport(reportValues, cpMeta, switchIntermediate, func(dayCb dayCallback) error {
+			return daySumScope(sums, metaInfo, first, dayCb)
+		})
+	}
+	iter := rows()
+	defer iter.Close()
+	return calcParticipantReport(iter, reportValues, allocFunc, cpMeta, metaInfo, "CP", first, switchIntermediate)
+}
+
+func hasTimeWindows(meters map[string][]*model.MeterReport) bool {
+	for _, reports := range meters {
+		for _, r := range reports {
+			if len(r.TimeWindows) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
