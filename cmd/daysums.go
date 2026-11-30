@@ -35,23 +35,23 @@ store) and, with --all, before an older energystore version runs on the stores.
 }
 
 func validateDropDaySumsArgs(cmd *cobra.Command, args []string) error {
+	if !dropAllDaySums {
+		return validateRootCmdArgs(cmd, args)
+	}
 	if dir == "" {
 		return errors.New("--dir not specified")
 	}
-	if dropAllDaySums {
-		if tenant != "" || ecId != "" {
-			return errors.New("--all takes no --tenant or --ecId")
-		}
-		return nil
+	if tenant != "" || ecId != "" {
+		return errors.New("--all takes no --tenant or --ecId")
 	}
-	return validateRootCmdArgs(cmd, args)
+	return nil
 }
 
 func handleDropDaySums(cmd *cobra.Command, args []string) error {
 	viper.Set("persistence.path", dir)
 	if !dropAllDaySums {
-		// opening a store that does not exist would create it empty
-		if !isDir(filepath.Join(dir, strings.ToLower(tenant), ecId)) {
+		// opening a directory that holds no store would create one in it
+		if !isStore(filepath.Join(dir, strings.ToLower(tenant), ecId)) {
 			return fmt.Errorf("no store %s/%s under %s", tenant, ecId, dir)
 		}
 		return dropDaySums(tenant, ecId)
@@ -72,9 +72,14 @@ func handleDropDaySums(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		for _, ec := range ecIds {
-			if ec.IsDir() {
-				errs = append(errs, dropDaySums(tn.Name(), ec.Name()))
+			if !ec.IsDir() {
+				continue
 			}
+			if !isStore(filepath.Join(dir, tn.Name(), ec.Name())) {
+				fmt.Printf("Skipped %s/%s: no store (no MANIFEST)\n", tn.Name(), ec.Name())
+				continue
+			}
+			errs = append(errs, dropDaySums(tn.Name(), ec.Name()))
 		}
 	}
 	return errors.Join(errs...)
@@ -94,7 +99,8 @@ func dropDaySums(tenant, ecId string) error {
 	return nil
 }
 
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+// isStore: a Badger store directory holds a MANIFEST file.
+func isStore(path string) bool {
+	info, err := os.Stat(filepath.Join(path, "MANIFEST"))
+	return err == nil && info.Mode().IsRegular()
 }

@@ -25,12 +25,14 @@ this changelog highlights the changes relevant for overview and operations.
   - **Switch** `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reports from the rows
     as in 1.12.0. **Check** `daysums.checkRate` (default `0.01`): that share of reports computes one stored day
     again from its rows; a difference logs the error `day sum differs from its rows` and drops the sum.
-  - **Tool** `estore daysums-drop --tenant … --dir … --ecId …` deletes all sums of one community (refuses a store
-    that does not exist), `estore daysums-drop --all --dir …` those of every community.
+  - **Tool** `estore daysums-drop --tenant … --dir … --ecId …` deletes all sums of one community (refuses a
+    directory without a store), `estore daysums-drop --all --dir …` those of every community (skips directories
+    without a store; exit code 1 if a store failed).
   - **Way back:** normally the switch (`daysums.enabled: false`), same version. **Rollback to an older version:
-    delete all `DAY` keys first:** stop energystore, run `estore daysums-drop --all --dir <persistence.path>` with
-    the binary or image of this version, then deploy the older version. The older version neither reads nor drops
-    the sums; they would be stale when this version runs again.
+    delete all `DAY` keys first:** scale energystore to 0, run `estore daysums-drop --all --dir /opt/energy/rawdata`
+    in a one-off pod with the image of this version and the energystore PVC (steps in the README, "Way back"),
+    check its output, then deploy the older version. The older version neither reads nor drops the sums; they
+    would be stale when this version runs again.
 
 ## [1.12.0] – 2026-11-28
 

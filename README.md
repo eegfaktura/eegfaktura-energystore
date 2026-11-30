@@ -122,17 +122,23 @@ with time windows (ZVT) read the rows.
   ecId and day) and the sum is dropped.
 
 Delete the sums with energystore stopped, like the other tools:
-`estore daysums-drop --tenant <tenant> --dir <persistence.path> --ecId <ecId>` for one community (a store that does
-not exist is refused), `estore daysums-drop --all --dir <persistence.path>` for every community under the path. One
-community is needed after its rows were changed past energystore (a restored backup, a copied store).
+`estore daysums-drop --tenant <tenant> --dir <persistence.path> --ecId <ecId>` for one community (a directory without
+a store, i.e. without a `MANIFEST` file, is refused), `estore daysums-drop --all --dir <persistence.path>` for every
+community under the path (directories without a store are skipped and named in the output). `--all` handles every
+store it can and exits with 1 if one of them failed. One community is needed after its rows were changed past
+energystore (a restored backup, a copied store).
 
 **Way back.** Normally switch the sums off (`daysums.enabled: false`), same version, no further step. Going back to
 an energystore version without day sums: the older version neither reads nor drops them, so they would be stale
 when this version runs again. Therefore:
 
-1. stop energystore (scale to 0);
-2. run `estore daysums-drop --all --dir <persistence.path>` with the binary or image of **this** version (the older
-   one has no such command) on the same volume;
+1. stop energystore: scale the Deployment `eegfaktura-energystore-deployment` to 0;
+2. run a one-off pod or Job with the image of **this** version (the older one has no such command), the PVC
+   `eegfaktura-energystore-pvc` mounted at `/opt/energy/` like the Deployment, the same user (the image runs as
+   uid/gid 1000; `securityContext.fsGroup: 1000` as in the Deployment) and
+   `command: ["estore", "daysums-drop", "--all", "--dir", "/opt/energy/rawdata"]`. Read its output: every store
+   has a line "Day sums of … deleted" or "Skipped … no store"; an error names the store, and the exit code is 1.
+   Fix the reported store and run it again;
 3. deploy and start the older version.
 
 ### Running the Service
