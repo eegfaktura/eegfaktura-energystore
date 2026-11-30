@@ -23,6 +23,9 @@ func fetchDailyValues() middleware.JWTHandlerFunc {
 			respondWithError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		if request.Meters == nil {
+			request.Meters = []*model.DailyMeter{} // the answer lists [] instead of null
+		}
 		first, last, err := dailyRange(request.From, request.To)
 		if err != nil {
 			respondWithError(w, http.StatusBadRequest, err.Error())

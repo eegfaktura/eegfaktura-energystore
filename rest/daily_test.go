@@ -81,6 +81,15 @@ func TestDailyRange(t *testing.T) {
 	}
 }
 
+// A request without meters gets "meters": [], not null.
+func TestDailyWithoutMeters(t *testing.T) {
+	seed(t)
+	rec := apitest.Do(apitest.Router(), apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/daily", Header: appHeader(),
+		Body: `{"from":"2026-06-01","to":"2026-06-01"}`})
+	require.Equal(t, 200, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"from":"2026-06-01","to":"2026-06-01","meters":[]}`, rec.Body.String())
+}
+
 // An unknown and an invalid ecId get the answer /report gives them.
 func TestDailyEcIdAsReport(t *testing.T) {
 	seed(t)
