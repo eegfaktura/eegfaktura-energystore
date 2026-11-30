@@ -104,6 +104,26 @@ session, so messages published then are not kept either. The loss window runs fr
 energystore is connected again: note both times and request the energy data of that period again (check before
 billing).
 
+### Operations: day sums of the energy report
+
+The energy report (`POST /eeg/v2/{ecid}/report`) keeps the summed values of every calendar day in the store of the
+community (bucket `daysum`, key `DAY/jjjj/mm/tt`, about 25 kB per day for 1,100 metering points) and reads them
+instead of the quarter-hour rows. A day without a sum is computed from its rows by the next report and stored, except
+while an import, Excel upload or raw-data delete of the community holds its write lock (the report then does not
+wait and stores nothing). Every write of rows drops the sums of its days first. Reports with time windows (ZVT) read
+the rows.
+
+- `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reads and stores no sums; writing
+  rows still drops them.
+- `daysums.checkRate` (env `ENERGYSTORE_DAYSUMS_CHECKRATE`, default `0.01`): share of reports that compute one
+  stored day again from its rows. A difference is logged as error `day sum differs from its rows` (with tenant,
+  ecId and day) and the sum is dropped.
+
+Delete all sums of one community with energystore stopped, like the other tools:
+`estore daysums-drop --tenant <tenant> --dir <persistence.path> --ecId <ecId>`. Needed after rows were changed past
+energystore (a restored backup, a copied store), and for **every** community before an older energystore version
+runs on the stores: it neither reads nor drops the sums, so they would be stale when this version runs again.
+
 ### Running the Service
 
 ```bash

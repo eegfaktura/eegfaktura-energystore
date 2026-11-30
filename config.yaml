@@ -13,3 +13,8 @@ services:
   master-server: "localhost:9092"
   # backend HTTP address, e.g. http://localhost:8080; empty: member per-meter requests get 503
   backend-api: ""
+daysums:
+  # energy report from stored day sums (README "day sums"); false: from the rows, writing rows still drops sums
+  enabled: true
+  # share of reports that compute one stored day again from its rows and compare
+  checkRate: 0.01

@@ -8,6 +8,26 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Added
+- **Energy report from day sums** (vfeeg-development/eegfaktura-platform#289, concept "Tagessummen im energystore (v1)",
+  stage 1): `POST /eeg/v2/{ecid}/report` keeps the summed values of every calendar day and reads them instead of
+  all quarter-hour rows with the values of every metering point. The first report of a period costs as much as
+  before; later ones read one entry per day. The values are the same bit for bit (golden test, table test over
+  year, half year, quarter and month). Reports with time windows (ZVT) read the rows as before.
+  - **New stored data:** keys `DAY/jjjj/mm/tt` in a new bucket `daysum` of every community store (binary, with a
+    format version; about 7 MB per year for 1,100 metering points). `CP/…` and `cpmeta/…` are unchanged. No
+    migration: a sum is computed and stored by the first report that needs it, except while an import, Excel
+    upload or raw-data delete of the community runs.
+  - **Every write of rows drops the sums of its days** before it writes them (MQTT import, Excel upload, raw-data
+    delete, the tools `reset` and `move`), also with the switch off.
+  - **Switch** `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reports from the rows
+    as in 1.12.0. **Check** `daysums.checkRate` (default `0.01`): that share of reports computes one stored day
+    again from its rows; a difference logs the error `day sum differs from its rows` and drops the sum.
+  - **Tool** `estore daysums-drop --tenant … --dir … --ecId …` deletes all sums of one community.
+  - **Rollback to an older version: delete all `DAY` keys first** (`estore daysums-drop` for every community, with
+    energystore stopped). The older version neither reads nor drops them; they would be stale when this version
+    runs again. Within this version the switch is the rollback.
+
 ## [1.12.0] – 2026-11-28
 
 ### Changed
