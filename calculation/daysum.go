@@ -156,6 +156,11 @@ func lazyDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Tim
 		return computeDaySum(db, allocFunc, day)
 	}
 	defer unlock()
+	return storeDaySum(db, allocFunc, day, storeEmpty)
+}
+
+// storeDaySum returns the stored sum of day or computes and stores it; the caller holds the write lock.
+func storeDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time, storeEmpty bool) (*daySum, error) {
 	key := ebow.DaySumKey(day)
 	if raw, err := db.GetDaySum(key); err == nil {
 		if d, err := decodeDaySum(raw); err == nil {
