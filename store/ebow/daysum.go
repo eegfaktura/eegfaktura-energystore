@@ -32,7 +32,8 @@ func (b *BowStorage) TryLockWrites() (unlock func(), ok bool) {
 	return l.Unlock, true
 }
 
-// GetDaySums returns the stored day sums with keys from first to last (both included), by key.
+// GetDaySums returns the stored day sums with keys from first to last (both included), by key. It holds the whole
+// range in memory: a helper for tests and inspection; readers use EachDaySum.
 func (b *BowStorage) GetDaySums(first, last string) (map[string][]byte, error) {
 	sums := map[string][]byte{}
 	err := b.EachDaySum(first, last, func(key string, v []byte) error {

@@ -46,9 +46,9 @@ func init() {
 var pickSample = rand.Intn
 
 // daySum is the day callback's input of one day: the rounded consumer values and the producer values, by
-// SourceIdx, and the first row of the day, whose time the callback compares with From/Until. A day without
-// rows has no first row and no values. The id of the last row and the hour values are for the dashboard
-// queries (daysum_dashboard.go), the quality for the daily values (daily.go).
+// SourceIdx (by compact index after dailyReducer, for /daily), and the first row of the day, whose time the
+// callback compares with From/Until. A day without rows has no first row and no values. The id of the last row and
+// the hour values are for the dashboard queries (daysum_dashboard.go), the quality for the daily values (daily.go).
 type daySum struct {
 	firstId, lastId               string
 	first                         time.Time

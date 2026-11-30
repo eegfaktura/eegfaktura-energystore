@@ -265,7 +265,7 @@ compact form: per column three arrays, element `k` belongs to the local day `fir
 - **Streamed:** every check (body, sizes, dates, meter ids, tenant and member rules) runs and the day sums are
   loaded before the first byte; then the answer is written meter by meter (gzipped like the other routes when the
   client accepts it). The memory holds the day sums of the requested metering points over the range (read one
-  stored entry at a time, without the hour values), not the answer. Status 200 and the JSON can no
+  stored entry at a time, only the columns of the requested metering points kept), not the answer. Status 200 and the JSON can no
   longer change after the first byte: an error there (rare: a value that is not a number, a client gone) is logged
   (a client gone at warn) and the connection is dropped, so the client reads a **broken** body (an unexpected end
   of the transfer). An aborted answer is never valid JSON. With gzip the gzip stream itself may still end cleanly

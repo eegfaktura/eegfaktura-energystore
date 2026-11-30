@@ -106,6 +106,6 @@ func TestDailyMemoryFollowsTheRequest(t *testing.T) {
 	}
 	one, all := held(ids[:1]), held(ids)
 	t.Logf("live heap of the loaded day sums: 1 metering point %d KB, 2,500 %d KB", one>>10, all>>10)
-	assert.Greater(t, all, int64(15<<20), "2,500 metering points: about 25 MB")
-	assert.Less(t, one, all/10, "one metering point keeps far less")
+	assert.Greater(t, all, int64(15<<20), "2,500 metering points: about 26 MB")
+	assert.Less(t, one, int64(4<<20), "one metering point: about 1.5 MB")
 }

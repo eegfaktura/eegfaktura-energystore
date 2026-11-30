@@ -80,7 +80,8 @@ this changelog highlights the changes relevant for overview and operations.
     million allocations, 1.3 s → 0.6 s. Charly's testbench measured the first form at about 1 GB per call for a
     year of 2,500 metering points and 5.7 GB for 8 parallel calls (review #128).
   - **Memory follows the request** (review #128, item 8): `/daily` decodes each stored day sum as it is read,
-    without the hour values and only for the requested metering points, and does not keep the stored bytes. Same
+    keeps only the columns of the requested metering points (this is the memory saving; skipping the hour values
+    saves decode time) and does not keep the stored bytes. Same
     data, peak above the call before: one metering point over a year 52 MB → 1 MB (allocated 66 MB → 2 MB); all
     2,500 metering points keep about 26 MB of day sums as before (peak 100 MB → 94 MB, mostly the encoding).
     `/report` and the dashboard read the stored sums the same way, one entry at a time; their values are

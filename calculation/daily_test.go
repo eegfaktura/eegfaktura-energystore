@@ -3,9 +3,11 @@ package calculation
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -348,7 +350,7 @@ func TestDailyValuesEmptyWindow(t *testing.T) {
 func TestDailyMeterRefusesAGap(t *testing.T) {
 	first := dayOf(2025, 3, 3)
 	d := &Daily{first: first, cpMeta: map[string]*model.CounterPointMeta{
-		"C0": {ID: "C0", SourceIdx: 0, Dir: model.CONSUMER_DIRECTION}}}
+		"C0": {ID: "C0", SourceIdx: 0, Dir: model.CONSUMER_DIRECTION}}, idx: map[string]int{"C0": 0}}
 	for i := 0; i < 5; i++ {
 		s := &daySum{}
 		d.at, d.sums, d.results = append(d.at, first.AddDate(0, 0, i)), append(d.sums, s), append(d.results, s.results())
@@ -399,4 +401,66 @@ func TestDailyValuesWithoutMeters(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, d.sums)
 	assert.Zero(t, storedDaySums(t, db))
+}
+
+// A metering point LoadDaily did not load gets its direction and no days, never the values of compact index 0
+// (another metering point); Check passes it.
+func TestDailyMeterNotLoaded(t *testing.T) {
+	dashStore(t, dashRows(dashLastQH))
+	setDaySums(t, true)
+	first, last := dayOf(2025, 7, 1), dayOf(2025, 7, 31)
+	d, err := LoadDaily(dashTenant, dashEcId, first, last, []string{"C0"})
+	require.NoError(t, err)
+	require.NoError(t, d.Check("C1", first.UnixMilli(), last.UnixMilli()))
+	v, err := d.Meter("C1", first.UnixMilli(), last.UnixMilli())
+	require.NoError(t, err)
+	require.NotNil(t, v.Direction)
+	assert.Equal(t, model.CONSUMER_DIRECTION, *v.Direction)
+	assert.Nil(t, v.FirstDate)
+	assert.Equal(t, model.DailyColumns{}, v.Columns)
+}
+
+// The sample check of the day sums (daysums.checkRate) under /daily: a stored sum that differs from its rows is
+// replaced by the one computed again, in the compact form of the request (reduce). The meters come in reverse
+// order, so a compact index differs from the SourceIdx: a full sum read by compact index would give another
+// metering point's values.
+func TestDailyValuesSampleCheck(t *testing.T) {
+	db := dashStore(t, dashRows(dashLastQH))
+	setDaySums(t, true)
+	meters := dailyMeters()
+	slices.Reverse(meters)
+	first, last := dayOf(2025, 7, 1), dayOf(2025, 7, 31)
+	want := testDays(t, dailyValues(t, first, last, meters)) // stores July
+	july := monthReports(t, db, meters)[6]
+
+	day := dayOf(2025, 7, 15)
+	raw, err := db.GetDaySum(ebow.DaySumKey(day))
+	require.NoError(t, err)
+	stored, err := decodeDaySum(raw)
+	require.NoError(t, err)
+	for i := range stored.cons {
+		stored.cons[i]++
+	}
+	require.NoError(t, db.PutDaySum(ebow.DaySumKey(day), stored.encode()))
+	viper.Set(daySumsCheckRateKey, 1)
+	old := pickSample
+	pickSample = func(int) int { return 14 } // 15 July
+	t.Cleanup(func() { pickSample = old })
+
+	got := testDays(t, dailyValues(t, first, last, meters))
+	assert.Equal(t, want, got, "the corrupt sum is replaced, in the compact form")
+	for k, m := range got {
+		in := july.ParticipantReports[k].Meters[0].Report.Intermediate
+		for _, d := range m.Days {
+			date, err := time.ParseInLocation(time.DateOnly, d.Date, time.Local)
+			require.NoError(t, err)
+			i := date.Day() - 1
+			if d.Consumption != nil {
+				require.Equal(t, at(in.Consumption, i), d.Consumption.Value, "%s %s", m.MeterId, d.Date)
+			}
+			if d.Production != nil {
+				require.Equal(t, at(in.Production, i), d.Production.Value, "%s %s", m.MeterId, d.Date)
+			}
+		}
+	}
 }

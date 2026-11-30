@@ -17,9 +17,9 @@ import (
 // day values of energy_quality_daily; not its hour and quarter-hour qualities). The values are those of /report YM
 // for the day, bit for bit.
 //
-// Memory: LoadDaily keeps the day sums of the range (2,500 metering points over a year: about 25 MB, twice that
-// while loading), Meter computes one meter entry from them; the endpoint writes each entry and drops it
-// (rest/daily.go).
+// Memory: LoadDaily keeps, per day of the range, only the columns of the requested metering points (dailyReducer;
+// all 2,500 metering points of a community over a year: about 26 MB, one: about 1.5 MB), Meter computes one meter
+// entry from them; the endpoint writes each entry and drops it (rest/daily.go).
 
 // DailyMaxDays bounds a request to a year, leap day included: v3 reads at most a year per view.
 const DailyMaxDays = 366
@@ -92,20 +92,26 @@ func LoadDaily(tenant, ecid string, first, last time.Time, meters []string) (*Da
 
 // Meter computes the days of one meter entry with the window from..until (epoch ms, local days, both included):
 // the days whose report time lies in the window (dayWindow, as /report YM). A metering point without meta record
-// gets no direction and no columns. An error (errDailyGap) means the days are not consecutive; the compact form
-// would shift every later value, so there is no answer then.
+// gets no direction and no columns; one whose columns LoadDaily did not load (not requested there, or a direction
+// without columns) gets its direction and no days, never the values of another compact index. An error
+// (errDailyGap) means the days are not consecutive; the compact form would shift every later value, so there is no
+// answer then.
 func (d *Daily) Meter(meterId string, from, until int64) (*model.DailyMeterValues, error) {
 	out := &model.DailyMeterValues{MeterId: meterId, From: dateOf(from), Until: dateOf(until)}
 	meta, ok := d.cpMeta[meterId]
 	if !ok {
 		return out, nil
 	}
+	dir := meta.Dir
+	out.Direction = &dir
+	idx, loaded := d.idx[meterId]
+	if !loaded {
+		return out, nil
+	}
 	start, n, err := d.days(newDayWindow(from, until))
 	if err != nil {
 		return nil, err
 	}
-	dir := meta.Dir
-	out.Direction = &dir
 	column := func() *model.DailyColumn {
 		return &model.DailyColumn{Value: []float64{}, QuarterHours: []int{}, QoV: []int{}}
 	}
@@ -121,7 +127,7 @@ func (d *Daily) Meter(meterId string, from, until int64) (*model.DailyMeterValue
 		out.FirstDate = &date
 	}
 	for i := start; i < start+n; i++ {
-		d.sums[i].appendMeterDay(c, meta.Dir, d.idx[meterId], d.results[i])
+		d.sums[i].appendMeterDay(c, meta.Dir, idx, d.results[i])
 	}
 	return out, nil
 }
@@ -129,7 +135,7 @@ func (d *Daily) Meter(meterId string, from, until int64) (*model.DailyMeterValue
 // Check returns the error Meter returns for the entry, without computing values: the endpoint checks every entry
 // before the first byte.
 func (d *Daily) Check(meterId string, from, until int64) error {
-	if _, ok := d.cpMeta[meterId]; !ok {
+	if _, ok := d.idx[meterId]; !ok {
 		return nil
 	}
 	_, _, err := d.days(newDayWindow(from, until))
