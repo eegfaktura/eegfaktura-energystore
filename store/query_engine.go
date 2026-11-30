@@ -98,9 +98,15 @@ func QueryIntraDayReport(tenant, ecid string, start, end time.Time) ([]interface
 	return (c.(EnergyReportConsumer)).GetResult(), nil
 }
 
-func QueryLoadCurveReport(tenant, ecid string, start, end time.Time) ([]interface{}, error) {
+// NewPeriodLoadCurve is the load curve of start..end; the length of the period sets its segments.
+func NewPeriodLoadCurve(start, end time.Time) EnergyConsumer {
 	tsFn, initFn, nameFn := determineTimeShiftFunction(start, end)
 	c, _ := NewLoadCurveFunction(tsFn, nameFn, initFn)
+	return c
+}
+
+func QueryLoadCurveReport(tenant, ecid string, start, end time.Time) ([]interface{}, error) {
+	c := NewPeriodLoadCurve(start, end)
 	e := &Engine{c}
 
 	sm := time.Now()
