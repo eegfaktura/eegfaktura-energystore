@@ -74,16 +74,22 @@ func LoadDaily(tenant, ecid string, first, last time.Time, meters int) (*Daily, 
 	return d, nil
 }
 
-// Meter computes the days of one meter entry: the days whose report time lies in the window (dayWindow, as
-// /report YM). They are consecutive: a day's report time lies within the day, so every day strictly between the
-// window's first and last day counts, the first day counts, and only the last may be left out (261130-mm1). A
-// metering point without meta record gets no columns.
-func (d *Daily) Meter(m *model.DailyMeter) *model.DailyMeterValues {
-	out := &model.DailyMeterValues{MeterId: m.MeterId, From: m.From, Until: m.Until}
-	meta, ok := d.cpMeta[m.MeterId]
+// Meter computes the days of one meter entry with the window from..until (epoch ms, local days, both included):
+// the days whose report time lies in the window (dayWindow, as /report YM). A metering point without meta record
+// gets no direction and no columns. An error (errDailyGap) means the days are not consecutive; the compact form
+// would shift every later value, so there is no answer then.
+func (d *Daily) Meter(meterId string, from, until int64) (*model.DailyMeterValues, error) {
+	out := &model.DailyMeterValues{MeterId: meterId, From: dateOf(from), Until: dateOf(until)}
+	meta, ok := d.cpMeta[meterId]
 	if !ok {
-		return out
+		return out, nil
 	}
+	start, n, err := d.days(newDayWindow(from, until))
+	if err != nil {
+		return nil, err
+	}
+	dir := meta.Dir
+	out.Direction = &dir
 	column := func() *model.DailyColumn {
 		return &model.DailyColumn{Value: []float64{}, QuarterHours: []int{}, QoV: []int{}}
 	}
@@ -94,19 +100,50 @@ func (d *Daily) Meter(m *model.DailyMeter) *model.DailyMeterValues {
 	case model.PRODUCER_DIRECTION:
 		c.Production, c.Allocation = column(), column()
 	}
-	window := newDayWindow(m.From, m.Until)
-	for i, s := range d.sums {
-		if !window.counts(d.at[i]) {
+	if n > 0 {
+		date := d.first.AddDate(0, 0, start).Format(time.DateOnly)
+		out.FirstDate = &date
+	}
+	for i := start; i < start+n; i++ {
+		d.sums[i].appendMeterDay(c, meta, d.results[i])
+	}
+	return out, nil
+}
+
+// Check returns the error Meter returns for the entry, without computing values: the endpoint checks every entry
+// before the first byte.
+func (d *Daily) Check(meterId string, from, until int64) error {
+	if _, ok := d.cpMeta[meterId]; !ok {
+		return nil
+	}
+	_, _, err := d.days(newDayWindow(from, until))
+	return err
+}
+
+var errDailyGap = errors.New("daily values: the days counted in a window are not consecutive")
+
+// days returns the index of the first day the window counts and the number of days. They are consecutive: a
+// day's report time lies within the day, so every day strictly between the window's first and last day counts,
+// the first day counts, and only the last may be left out (261130-mm1). A gap (a report time outside its day,
+// e.g. a corrupt sum) is errDailyGap.
+func (d *Daily) days(w dayWindow) (start, n int, err error) {
+	for i, at := range d.at {
+		if !w.counts(at) {
 			continue
 		}
-		if out.FirstDate == nil {
-			date := d.first.AddDate(0, 0, i).Format(time.DateOnly)
-			out.FirstDate = &date
+		if n > 0 && i != start+n {
+			return 0, 0, errDailyGap
 		}
-		s.appendMeterDay(c, meta, d.results[i])
+		if n == 0 {
+			start = i
+		}
+		n++
 	}
-	return out
+	return start, n, nil
 }
+
+// dateOf is the local day of an epoch ms as "2006-01-02".
+func dateOf(ms int64) string { return utils.TruncateToDay(time.UnixMilli(ms)).Format(time.DateOnly) }
 
 // dailySums are the day sums of first..last, one per day; with the switch off computed from the rows and not
 // stored.

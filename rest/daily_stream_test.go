@@ -7,13 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
+	"at.ourproject/energystore/internal/testsupport/apitest"
 	"at.ourproject/energystore/internal/testsupport/logcapture"
 	"at.ourproject/energystore/model"
 	"at.ourproject/energystore/rest"
@@ -154,9 +158,40 @@ func TestDailyAbortsAfterTheFirstByte(t *testing.T) {
 	for _, line := range out.Lines() {
 		if strings.Contains(line, "daily answer aborted") {
 			lines++
+			assert.Equal(t, "error", logcapture.Decode(t, line)["log.level"], "an encoding error is an error")
 			assert.Contains(t, line, "unsupported value")
 			assert.NotContains(t, line, meter)
 		}
 	}
 	assert.Equal(t, 2, lines)
+}
+
+// goneWriter fails every write as a connection the client has closed.
+type goneWriter struct{ header http.Header }
+
+func (w *goneWriter) Header() http.Header { return w.header }
+func (w *goneWriter) WriteHeader(int)     {}
+func (w *goneWriter) Write([]byte) (int, error) {
+	return 0, &net.OpError{Op: "write", Net: "tcp", Err: os.NewSyscallError("write", syscall.EPIPE)}
+}
+
+// A client gone (broken pipe) aborts the answer too, but is logged at warn: nothing failed on our side.
+func TestDailyClientGoneIsAWarning(t *testing.T) {
+	seed(t)
+	out := logcapture.Capture(t, "LOG_LEVEL=info")
+	req := httptest.NewRequest("POST", "/eeg/v2/"+ecId+"/daily", strings.NewReader(dailyBody(meter)))
+	for k, v := range appHeader() {
+		req.Header.Set(k, v)
+	}
+	func() {
+		defer func() { assert.Equal(t, http.ErrAbortHandler, recover()) }()
+		apitest.Router().ServeHTTP(&goneWriter{header: http.Header{}}, req)
+	}()
+	var levels []any
+	for _, line := range out.Lines() {
+		if strings.Contains(line, "daily answer aborted") {
+			levels = append(levels, logcapture.Decode(t, line)["log.level"])
+		}
+	}
+	assert.Equal(t, []any{"warn"}, levels)
 }

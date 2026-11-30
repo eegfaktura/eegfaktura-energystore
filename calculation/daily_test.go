@@ -20,19 +20,25 @@ import (
 
 func dayOf(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.Local) }
 
+// testWindow is a meter entry as the endpoint hands it to Daily.Meter: the window in epoch ms of local days.
+type testWindow struct {
+	MeterId     string
+	From, Until int64
+}
+
 // dailyMeters are the meters of yearRequest and three more windows: C0 until a 1st without rows (1 Jun), C1 a
 // second time, P0 only on 20 Aug (no 00:00 row: /report does not count the day).
-func dailyMeters() []*model.DailyMeter {
-	var out []*model.DailyMeter
+func dailyMeters() []*testWindow {
+	var out []*testWindow
 	for _, p := range yearRequest().ParticipantReports {
 		m := p.Meters[0]
-		out = append(out, &model.DailyMeter{MeterId: m.MeterId, From: m.From, Until: m.Until})
+		out = append(out, &testWindow{MeterId: m.MeterId, From: m.From, Until: m.Until})
 	}
 	ms := func(y int, m time.Month, d int) int64 { return dayOf(y, m, d).UnixMilli() }
 	return append(out,
-		&model.DailyMeter{MeterId: "C0", From: ms(2025, 3, 15), Until: ms(2025, 6, 1)},
-		&model.DailyMeter{MeterId: "C1", From: ms(2025, 10, 1), Until: ms(2025, 10, 31)},
-		&model.DailyMeter{MeterId: "P0", From: ms(2025, 8, 20), Until: ms(2025, 8, 20)})
+		&testWindow{MeterId: "C0", From: ms(2025, 3, 15), Until: ms(2025, 6, 1)},
+		&testWindow{MeterId: "C1", From: ms(2025, 10, 1), Until: ms(2025, 10, 31)},
+		&testWindow{MeterId: "P0", From: ms(2025, 8, 20), Until: ms(2025, 8, 20)})
 }
 
 // testSlot and testDay are one day of the compact answer, read back per day (testDays).
@@ -53,13 +59,15 @@ type testMeter struct {
 
 // dailyValues runs the daily values of first..last for meters as the endpoint does: LoadDaily, then Meter per
 // entry.
-func dailyValues(t *testing.T, first, last time.Time, meters []*model.DailyMeter) []*model.DailyMeterValues {
+func dailyValues(t *testing.T, first, last time.Time, meters []*testWindow) []*model.DailyMeterValues {
 	t.Helper()
 	d, err := LoadDaily(dashTenant, dashEcId, first, last, len(meters))
 	require.NoError(t, err)
 	var out []*model.DailyMeterValues
 	for _, m := range meters {
-		out = append(out, d.Meter(m))
+		v, err := d.Meter(m.MeterId, m.From, m.Until)
+		require.NoError(t, err)
+		out = append(out, v)
 	}
 	return out
 }
@@ -115,7 +123,7 @@ func dailyYear(t *testing.T) []*model.DailyMeterValues {
 }
 
 // monthReports runs /report YM of every month of 2025 with the windows of meters.
-func monthReports(t *testing.T, db *ebow.BowStorage, meters []*model.DailyMeter) [12]*model.ReportResponse {
+func monthReports(t *testing.T, db *ebow.BowStorage, meters []*testWindow) [12]*model.ReportResponse {
 	t.Helper()
 	var out [12]*model.ReportResponse
 	for m := 1; m <= 12; m++ {
@@ -238,6 +246,8 @@ func TestDailyValuesAsReport(t *testing.T) {
 	assert.Equal(t, testSlot{QoV: 1}, *c0["2025-06-15"].Consumption, "a day without rows")
 	assert.Equal(t, testSlot{Value: c0["2025-02-03"].Consumption.Value, QoV: 1}, *c0["2025-02-03"].Consumption,
 		"rows without QoV (February) count as not arrived")
+	assert.NotZero(t, c0["2025-02-03"].Consumption.Value,
+		"but their energy is in the value: a day with value != 0 and quarterHours 0 (README: keep it)")
 }
 
 // A write drops the day sum: the next request shows the new value and quality, as /report does.
@@ -246,7 +256,7 @@ func TestDailyValuesAfterWrite(t *testing.T) {
 	setDaySums(t, true)
 	day := dayOf(2025, 5, 2)
 	meters := func() []*model.DailyMeterValues {
-		m := dailyValues(t, day, day, []*model.DailyMeter{{MeterId: "C0", From: day.UnixMilli(), Until: day.UnixMilli()}})
+		m := dailyValues(t, day, day, []*testWindow{{MeterId: "C0", From: day.UnixMilli(), Until: day.UnixMilli()}})
 		require.Len(t, testDays(t, m)[0].Days, 1)
 		return m
 	}
@@ -290,7 +300,7 @@ func TestDailyValuesQuality(t *testing.T) {
 	}
 	dashStore(t, lines)
 	setDaySums(t, true)
-	got := testDays(t, dailyValues(t, day, day, []*model.DailyMeter{
+	got := testDays(t, dailyValues(t, day, day, []*testWindow{
 		{MeterId: "C0", From: day.UnixMilli(), Until: day.UnixMilli()},
 		{MeterId: "P0", From: day.UnixMilli(), Until: day.UnixMilli()}}))
 	c, p := got[0].Days[0], got[1].Days[0]
@@ -308,10 +318,11 @@ func TestDailyValuesWithoutMeta(t *testing.T) {
 	db := testsupport.TempStore(t, dashTenant, dashEcId)
 	setDaySums(t, true)
 	from, until := dayOf(2025, 1, 1).UnixMilli(), dayOf(2025, 1, 31).UnixMilli()
-	got := dailyValues(t, dayOf(2025, 1, 1), dayOf(2025, 1, 31), []*model.DailyMeter{{MeterId: "C0", From: from, Until: until}})
+	got := dailyValues(t, dayOf(2025, 1, 1), dayOf(2025, 1, 31), []*testWindow{{MeterId: "C0", From: from, Until: until}})
 	b, err := json.Marshal(got[0])
 	require.NoError(t, err)
-	assert.JSONEq(t, fmt.Sprintf(`{"meterId":"C0","from":%d,"until":%d,"firstDate":null,"columns":{}}`, from, until), string(b))
+	assert.JSONEq(t, `{"meterId":"C0","from":"2025-01-01","until":"2025-01-31","direction":null,"firstDate":null,"columns":{}}`,
+		string(b))
 	assert.Zero(t, storedDaySums(t, db))
 }
 
@@ -320,12 +331,37 @@ func TestDailyValuesEmptyWindow(t *testing.T) {
 	dashStore(t, dashRows(dashLastQH))
 	setDaySums(t, true)
 	day := dayOf(2025, 8, 20).UnixMilli()
-	got := dailyValues(t, dayOf(2025, 8, 1), dayOf(2025, 8, 31), []*model.DailyMeter{{MeterId: "P0", From: day, Until: day}})
+	got := dailyValues(t, dayOf(2025, 8, 1), dayOf(2025, 8, 31), []*testWindow{{MeterId: "P0", From: day, Until: day}})
 	b, err := json.Marshal(got[0])
 	require.NoError(t, err)
 	empty := `{"value":[],"quarterHours":[],"qov":[]}`
-	assert.JSONEq(t, fmt.Sprintf(`{"meterId":"P0","from":%d,"until":%d,"firstDate":null,`+
-		`"columns":{"production":%s,"allocation":%s}}`, day, day, empty, empty), string(b))
+	assert.JSONEq(t, fmt.Sprintf(`{"meterId":"P0","from":"2025-08-20","until":"2025-08-20","direction":"GENERATION",`+
+		`"firstDate":null,"columns":{"production":%s,"allocation":%s}}`, empty, empty), string(b))
+}
+
+// The days of a window must be consecutive; a report time outside its day (a corrupt sum) would shift every later
+// value of the compact form, so Check and Meter refuse it instead of answering.
+func TestDailyMeterRefusesAGap(t *testing.T) {
+	first := dayOf(2025, 3, 3)
+	d := &Daily{first: first, cpMeta: map[string]*model.CounterPointMeta{
+		"C0": {ID: "C0", SourceIdx: 0, Dir: model.CONSUMER_DIRECTION}}}
+	for i := 0; i < 5; i++ {
+		s := &daySum{}
+		d.at, d.sums, d.results = append(d.at, first.AddDate(0, 0, i)), append(d.sums, s), append(d.results, s.results())
+	}
+	from, until := first.UnixMilli(), first.AddDate(0, 0, 4).UnixMilli()
+	v, err := d.Meter("C0", from, until)
+	require.NoError(t, err)
+	require.NoError(t, d.Check("C0", from, until))
+	assert.Len(t, v.Columns.Consumption.Value, 5)
+	assert.Equal(t, model.CONSUMER_DIRECTION, *v.Direction)
+
+	d.at[2] = first.AddDate(0, 0, 10) // the third day no longer counts
+	assert.ErrorIs(t, d.Check("C0", from, until), errDailyGap)
+	v, err = d.Meter("C0", from, until)
+	assert.ErrorIs(t, err, errDailyGap)
+	assert.Nil(t, v, "no values, never shifted ones")
+	require.NoError(t, d.Check("NODATA", from, until), "no meta record: no days to check")
 }
 
 // The Until check of /report YM: on the 1st of a month the day counts without its 00:00 row, on other days not.
@@ -340,7 +376,7 @@ func TestDailyValuesUntilWithoutMidnightRow(t *testing.T) {
 	db := dashStore(t, lines)
 	setDaySums(t, true)
 	ms := func(d int) int64 { return dayOf(2025, 9, d).UnixMilli() }
-	meters := []*model.DailyMeter{{MeterId: "C0", From: ms(1), Until: ms(1)}, {MeterId: "C0", From: ms(1), Until: ms(2)}}
+	meters := []*testWindow{{MeterId: "C0", From: ms(1), Until: ms(1)}, {MeterId: "C0", From: ms(1), Until: ms(2)}}
 	got := testDays(t, dailyValues(t, dayOf(2025, 9, 1), dayOf(2025, 9, 2), meters))
 	require.Len(t, got[0].Days, 1, "1 Sep counts")
 	require.Len(t, got[1].Days, 1, "2 Sep does not")

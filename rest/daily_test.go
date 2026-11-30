@@ -41,8 +41,9 @@ func TestDailyAnswersAsReport(t *testing.T) {
 	got := daily(t, rec.Body)
 	require.Len(t, got.Meters, 1)
 	m := got.Meters[0]
-	assert.Equal(t, ms(day.AddDate(0, 0, -1)), m.From, "no window: the whole range")
-	assert.Equal(t, ms(day.AddDate(0, 0, 1)), m.Until)
+	assert.Equal(t, [2]string{"2026-05-31", "2026-06-02"}, [2]string{m.From, m.Until}, "no window: the whole range")
+	require.NotNil(t, m.Direction)
+	assert.Equal(t, model.CONSUMER_DIRECTION, *m.Direction)
 	require.NotNil(t, m.FirstDate)
 	assert.Equal(t, "2026-05-31", *m.FirstDate, "three days from 31 May")
 	c := m.Columns.Consumption
@@ -83,6 +84,12 @@ func TestDailyRange(t *testing.T) {
 		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"AT1"}]}`:  200,
 		`{"from":"2026-06-01","to":"2026-06-01","meters":{"meterId":"AT1"}}`:    400,
 		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"AT1"}],}`: 400,
+		// the window of a meter: local days as the range, missing, "" or null for the range
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"AT1","from":"2026-06-01","until":"2026-06-01"}]}`: 200,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"AT1","from":"","until":null}]}`:                   200,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"AT1","from":"2026-13-01"}]}`:                      400,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"AT1","until":"01.06.2026"}]}`:                     400,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"AT1","from":1780264800000}]}`:                     400, // epoch ms no more
 	} {
 		rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/daily", Header: appHeader(), Body: body})
 		assert.Equal(t, want, rec.Code, "%s: %s", body, rec.Body.String())
@@ -118,12 +125,12 @@ func TestDailyEcIdAsReport(t *testing.T) {
 func TestDailyMemberWindow(t *testing.T) {
 	b := startBackendWindow(t, `"2026-06-01"`, `"2026-06-01"`)
 	h := memberRouter(t, b.URL)
-	for _, body := range []string{threeDays(meter), fmt.Sprintf(`{"from":"2026-05-31","to":"2026-06-02","meters":[{"meterId":"%s","from":%d,"until":%d}]}`,
-		meter, ms(day.AddDate(0, 0, -1)), ms(day.AddDate(0, 0, 1)))} {
+	for _, body := range []string{threeDays(meter),
+		`{"from":"2026-05-31","to":"2026-06-02","meters":[{"meterId":"` + meter + `","from":"2026-05-31","until":"2026-06-02"}]}`} {
 		rec := send(h, memberAuth, "POST", "/eeg/v2/"+ecId+"/daily", body)
 		require.Equal(t, 200, rec.Code, rec.Body.String())
 		m := daily(t, rec.Body).Meters[0]
-		assert.Equal(t, [2]int64{ms(day), ms(day)}, [2]int64{m.From, m.Until})
+		assert.Equal(t, [2]string{"2026-06-01", "2026-06-01"}, [2]string{m.From, m.Until})
 		require.NotNil(t, m.FirstDate)
 		assert.Equal(t, "2026-06-01", *m.FirstDate)
 		assert.Len(t, m.Columns.Consumption.Value, 1)
