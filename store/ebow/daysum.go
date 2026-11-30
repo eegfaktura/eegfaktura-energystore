@@ -78,8 +78,8 @@ func (b *BowStorage) GetDaySum(key string) ([]byte, error) {
 	return v, err
 }
 
-// PutDaySum stores one day sum. The caller holds TryLockWrites, so no writer changes the rows of the day
-// between reading them and storing their sum.
+// PutDaySum stores one day sum. The caller holds the write lock (TryLockWrites or LockWrites), so no writer
+// changes the rows of the day between reading them and storing their sum.
 func (b *BowStorage) PutDaySum(key string, v []byte) error {
 	return b.db.Bucket(daySumBucket).PutBytes(key, v)
 }

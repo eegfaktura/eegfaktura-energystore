@@ -141,12 +141,14 @@ func TestExecuteBatchStopsBetweenSteps(t *testing.T) {
 func TestCloseIdleAtMostParallelPerPass(t *testing.T) {
 	rec := &laneRecorder{}
 	d := newLaneDispatcher(t, 2, 50, time.Hour, rec)
+	var tenants []string
 	for n := 0; n < 8; n++ {
-		m := laneMsg(fmt.Sprintf("TE10000%d", n), 0)
+		tenants = append(tenants, fmt.Sprintf("TE10000%d", n))
+		m := laneMsg(tenants[n], 0)
 		d.Submit(m)
 		awaitAcks(t, []*testsupport.Message{m})
 	}
-	d.closeIdle(time.Now().Add(2 * time.Hour)) // all idle for longer than idleTimeout
+	closeIdleAfterLanes(t, d, tenants...) // all idle for longer than idleTimeout
 	require.Eventually(t, func() bool { return rec.snapshot().closed >= 2 }, 5*time.Second, time.Millisecond)
 	time.Sleep(50 * time.Millisecond)
 	assert.Equal(t, 2, rec.snapshot().closed)

@@ -114,6 +114,8 @@ func (d *TopicDispatcher) closeExecutor(tq *tenantQueue, idle time.Duration) {
 }
 
 // daySumPrecomputer is an executor that computes the day sums its session dropped (TenantEnergyImporter).
+// An Executor that wraps another one (like countedExecutor in the tests) must implement it too, or the
+// precompute is silently skipped.
 type daySumPrecomputer interface {
 	PrecomputeDaySums(ctx context.Context)
 }
