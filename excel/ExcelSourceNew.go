@@ -33,10 +33,8 @@ func calcRawDataMatrixLen(a []float64, step int) int {
 
 func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet string, db ebow.IBowStorage) error {
 
-	exp := "DD.MM.YYYY HH:MM:SS"
-	style, err := f.NewStyle(&excelize.Style{CustomNumFmt: &exp})
-	err = f.SetCellStyle(sheet, "A12", "A15", style)
-
+	// Stream the sheet. Nothing may touch the worksheet before (no SetCellStyle or the like): excelize would load
+	// the whole sheet into memory and Rows would marshal it back first (the year file: 153 MB of XML).
 	rows, err := f.Rows(sheet)
 	if err != nil {
 		glog.ErrorContext(ctx, err)
@@ -57,7 +55,7 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 
 	t := time.Now()
 	totalRowCols := 0
-	skippedRows, firstSkippedRow, firstSkippedStyle := 0, 0, 0
+	skippedRows, firstSkippedRow := 0, 0
 	for rows.Next() {
 		totalRowCols = totalRowCols + 1
 		if cols, err := rows.Columns(excelize.Options{RawCellValue: true}); err == nil && len(cols) > 0 {
@@ -180,21 +178,16 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 					skippedRows++
 					if skippedRows == 1 {
 						firstSkippedRow = totalRowCols
-						cell, _ := excelize.CoordinatesToCellName(1, totalRowCols)
-						s, e := f.GetCellStyle(sheet, cell)
-						if e != nil {
-							glog.ErrorContextf(ctx, "Error get cell format %v", e)
-						}
-						firstSkippedStyle = s
 					}
 				}
 			}
 		}
 	}
 
-	if skippedRows > 0 { // one line per sheet, no cell content
-		glog.WarningContextf(ctx, "Could not handle row format, %d rows skipped; first skipped row %d (cell style %d)",
-			skippedRows, firstSkippedRow, firstSkippedStyle)
+	// one line per sheet, no cell content; no cell style either: reading it loads the whole sheet (see Rows above)
+	if skippedRows > 0 {
+		glog.WarningContextf(ctx, "Could not handle row format, %d rows skipped; first skipped row %d",
+			skippedRows, firstSkippedRow)
 	}
 	if !excelHeaderInitialized {
 		return fmt.Errorf("no energy data found in sheet %s", sheet)

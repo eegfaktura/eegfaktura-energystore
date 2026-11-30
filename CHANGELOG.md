@@ -99,6 +99,14 @@ this changelog highlights the changes relevant for overview and operations.
   hours: with a part that needs the rows (e.g. `["summary","loadcurve"]` for one day) the summary keeps the old
   quality. eegfaktura-web does not read these fields; with `daysums.enabled: false` the summary reads the rows as
   before.
+- **Excel import of energy data reads the sheet as a stream only, about three times faster and with far less
+  memory.** Two calls made excelize load the whole worksheet into memory before and during the import: a
+  `SetCellStyle` on A12:A15 (without effect, the import reads raw values) and, for the log line on skipped rows,
+  `GetCellStyle` of the first skipped row – on every EDA file, whose first row (the disclaimer) is skipped. With the
+  sheet in memory, `Rows` also wrote it back as XML before streaming. The year file of the tests (34 metering
+  points, 35,040 quarter hours, 153 MB of sheet XML): import 26 s → 9.4 s. Same imported values.
+  **Log line changed:** „Could not handle row format, N rows skipped; first skipped row R“ no longer names the cell
+  style.
 
 ### Fixed
 - **Load curve (`/load-curve-report`, dashboard "Lastverteilung") keeps its last day, week or month when the data
