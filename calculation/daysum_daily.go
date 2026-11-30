@@ -1,12 +1,5 @@
 package calculation
 
-import (
-	"encoding/binary"
-	"math"
-
-	"at.ourproject/energystore/utils"
-)
-
 // dailyReducer keeps of a day sum only what POST /eeg/v2/{ecid}/daily needs for the metering points of one
 // request (review #128, item 8): the row ids and, in a compact layout, the values and the quality of the requested
 // consumers cons and producers prod (SourceIdx each). Compact index j holds consumer cons[j] (cons, shar, alloc;
@@ -48,59 +41,6 @@ func pickCols(v []uint8, idx []int, width int) []uint8 {
 	return out
 }
 
-// decode reads the compact form straight from a stored entry (layout: daySum.encode), skipping the hours and
-// the other metering points; the result equals reduce(decodeDaySum(b)).
-func (r *dailyReducer) decode(b []byte) (*daySum, error) {
-	d, b, err := decodeDayIds(b)
-	if err != nil {
-		return nil, err
-	}
-	if len(b) < 24*hourSize {
-		return nil, errDaySumFormat
-	}
-	b = b[24*hourSize:]
-	for k, v := range []*[]float64{&d.cons, &d.shar, &d.alloc, &d.prod, &d.dist} {
-		idx := r.cons
-		if k >= 3 {
-			idx = r.prod
-		}
-		if len(b) < 4 {
-			return nil, errDaySumFormat
-		}
-		l := int(binary.LittleEndian.Uint32(b))
-		if b = b[4:]; len(b) < 8*l {
-			return nil, errDaySumFormat
-		}
-		*v = make([]float64, len(idx))
-		for j, i := range idx {
-			if i < l {
-				(*v)[j] = math.Float64frombits(binary.LittleEndian.Uint64(b[8*i:]))
-			}
-		}
-		b = b[8*l:]
-	}
-	q := &d.quality
-	for k, v := range []*[]uint8{&q.consCount, &q.consQoV, &q.prodCount, &q.prodQoV} {
-		idx, width := r.cons, 3
-		if k >= 2 {
-			idx, width = r.prod, 2
-		}
-		if len(b) < 4 {
-			return nil, errDaySumFormat
-		}
-		n := int(binary.LittleEndian.Uint32(b))
-		if b = b[4:]; len(b) < n {
-			return nil, errDaySumFormat
-		}
-		*v, b = pickCols(b[:n], idx, width), b[n:]
-	}
-	if len(b) != 0 {
-		return nil, errDaySumFormat
-	}
-	if d.firstId != "" {
-		if d.first, err = utils.ConvertRowIdToTime(daySumRowPrefix, d.firstId); err != nil {
-			return nil, errDaySumFormat
-		}
-	}
-	return d, nil
-}
+// decode reads the compact form straight from a stored entry (decodeEntry), skipping the hours and the other
+// metering points; the result equals reduce(decodeDaySum(b)).
+func (r *dailyReducer) decode(b []byte) (*daySum, error) { return decodeEntry(b, r) }

@@ -62,18 +62,3 @@ func (q *dayQuality) encode(buf []byte) []byte {
 	}
 	return buf
 }
-
-// decode reads the columns of encode and returns the rest of b; ok is false if b is too short.
-func (q *dayQuality) decode(b []byte) (rest []byte, ok bool) {
-	for _, v := range []*[]uint8{&q.consCount, &q.consQoV, &q.prodCount, &q.prodQoV} {
-		if len(b) < 4 {
-			return b, false
-		}
-		n := int(binary.LittleEndian.Uint32(b))
-		if b = b[4:]; len(b) < n {
-			return b, false
-		}
-		*v, b = append([]uint8(nil), b[:n]...), b[n:]
-	}
-	return b, true
-}

@@ -82,35 +82,96 @@ func (d *daySum) encode() []byte {
 
 var errDaySumFormat = errors.New("day sum: unknown format")
 
-func decodeDaySum(b []byte) (*daySum, error) {
-	d, b, err := decodeDayHours(b)
+func decodeDaySum(b []byte) (*daySum, error) { return decodeEntry(b, nil) }
+
+// decodeEntry reads an entry of encode, the one place that knows the layout. Without r it reads everything; with
+// r (dailyReducer, /daily) it skips the hours and keeps only r's metering points in its compact layout.
+func decodeEntry(b []byte, r *dailyReducer) (*daySum, error) {
+	d, b, err := decodeDayIds(b)
 	if err != nil {
 		return nil, err
 	}
-	for _, v := range []*[]float64{&d.cons, &d.shar, &d.alloc, &d.prod, &d.dist} {
-		if len(b) < 4 {
-			return nil, errDaySumFormat
+	var cons, prod []int // nil: all
+	ok := true
+	if r == nil {
+		b, ok = decodeHours(b, &d.hours)
+	} else {
+		cons, prod = append([]int{}, r.cons...), append([]int{}, r.prod...) // never nil: none requested is none
+		if ok = len(b) >= 24*hourSize; ok {
+			b = b[24*hourSize:]
 		}
-		l := int(binary.LittleEndian.Uint32(b))
-		if b = b[4:]; len(b) < 8*l {
-			return nil, errDaySumFormat
-		}
-		*v = make([]float64, l)
-		for i := range *v {
-			(*v)[i] = math.Float64frombits(binary.LittleEndian.Uint64(b[8*i:]))
-		}
-		b = b[8*l:]
 	}
-	if b, ok := d.quality.decode(b); !ok || len(b) != 0 {
+	for k, v := range []*[]float64{&d.cons, &d.shar, &d.alloc, &d.prod, &d.dist} {
+		pick := cons
+		if k >= 3 {
+			pick = prod
+		}
+		if ok {
+			*v, b, ok = decodeFloats(b, pick)
+		}
+	}
+	q := &d.quality
+	for k, v := range []*[]uint8{&q.consCount, &q.consQoV, &q.prodCount, &q.prodQoV} {
+		pick, width := cons, 3
+		if k >= 2 {
+			pick, width = prod, 2
+		}
+		if ok {
+			*v, b, ok = decodeBytes(b, pick, width)
+		}
+	}
+	if !ok || len(b) != 0 {
 		return nil, errDaySumFormat
 	}
 	if d.firstId != "" {
-		var err error
 		if d.first, err = utils.ConvertRowIdToTime(daySumRowPrefix, d.firstId); err != nil {
 			return nil, errDaySumFormat
 		}
 	}
 	return d, nil
+}
+
+// decodeFloats reads a uint32 length and as many float64 values; pick nil keeps all, otherwise the values at
+// pick (0 past the end).
+func decodeFloats(b []byte, pick []int) (vals []float64, rest []byte, ok bool) {
+	if len(b) < 4 {
+		return nil, b, false
+	}
+	l := int(binary.LittleEndian.Uint32(b))
+	if b = b[4:]; len(b) < 8*l {
+		return nil, b, false
+	}
+	at := func(i int) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(b[8*i:])) }
+	if pick == nil {
+		vals = make([]float64, l)
+		for i := range vals {
+			vals[i] = at(i)
+		}
+	} else {
+		vals = make([]float64, len(pick))
+		for j, i := range pick {
+			if i < l {
+				vals[j] = at(i)
+			}
+		}
+	}
+	return vals, b[8*l:], true
+}
+
+// decodeBytes reads a uint32 length and as many quality bytes; pick nil keeps all, otherwise the width columns
+// of every index in pick (pickCols).
+func decodeBytes(b []byte, pick []int, width int) (vals []uint8, rest []byte, ok bool) {
+	if len(b) < 4 {
+		return nil, b, false
+	}
+	n := int(binary.LittleEndian.Uint32(b))
+	if b = b[4:]; len(b) < n {
+		return nil, b, false
+	}
+	if pick == nil {
+		return append([]uint8(nil), b[:n]...), b[n:], true
+	}
+	return pickCols(b[:n], pick, width), b[n:], true
 }
 
 // results are the day's values as the day callback takes them; a SourceIdx past the end reads 0.

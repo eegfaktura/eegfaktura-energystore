@@ -47,6 +47,16 @@ func randomDaySum(r *rand.Rand, id string, nc, np int) *daySum {
 func TestDailyReducerDecodeAsReduce(t *testing.T) {
 	r := rand.New(rand.NewSource(7))
 	reducer := &dailyReducer{cons: []int{3, 0, 9, 3}, prod: []int{1, 4}}
+	for _, only := range []*dailyReducer{{cons: []int{1}}, {prod: []int{0}}} { // no producers or no consumers requested
+		raw := randomDaySum(r, "CP/2025/05/02/00/00/00", 5, 2).encode()
+		full, err := decodeDaySum(raw)
+		require.NoError(t, err)
+		got, err := only.decode(raw)
+		require.NoError(t, err)
+		assert.Equal(t, only.reduce(full), got)
+		assert.Len(t, got.cons, len(only.cons), "none requested is none, not all")
+		assert.Len(t, got.prod, len(only.prod), "none requested is none, not all")
+	}
 	for _, d := range []*daySum{randomDaySum(r, "CP/2025/05/02/00/00/00", 5, 2), randomDaySum(r, "", 0, 0)} {
 		raw := d.encode()
 		got, err := reducer.decode(raw)
