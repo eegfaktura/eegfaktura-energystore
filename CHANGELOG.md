@@ -15,18 +15,22 @@ this changelog highlights the changes relevant for overview and operations.
   before; later ones read one entry per day. The values are the same bit for bit (golden test, table test over
   year, half year, quarter and month). Reports with time windows (ZVT) read the rows as before.
   - **New stored data:** keys `DAY/jjjj/mm/tt` in a new bucket `daysum` of every community store (binary, with a
-    format version; about 7 MB per year for 1,100 metering points). `CP/…` and `cpmeta/…` are unchanged. No
+    format version; for 800 consumers and 330 producers about 25 kB per day and 9 MB per year uncompressed, about
+    7 MB per year on disk after compression, estimate of the prototype). `CP/…` and `cpmeta/…` are unchanged. No
     migration: a sum is computed and stored by the first report that needs it, except while an import, Excel
-    upload or raw-data delete of the community runs.
+    upload or raw-data delete of the community runs; days without rows after the last day with rows of the
+    period are not stored.
   - **Every write of rows drops the sums of its days** before it writes them (MQTT import, Excel upload, raw-data
     delete, the tools `reset` and `move`), also with the switch off.
   - **Switch** `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reports from the rows
     as in 1.12.0. **Check** `daysums.checkRate` (default `0.01`): that share of reports computes one stored day
     again from its rows; a difference logs the error `day sum differs from its rows` and drops the sum.
-  - **Tool** `estore daysums-drop --tenant … --dir … --ecId …` deletes all sums of one community.
-  - **Rollback to an older version: delete all `DAY` keys first** (`estore daysums-drop` for every community, with
-    energystore stopped). The older version neither reads nor drops them; they would be stale when this version
-    runs again. Within this version the switch is the rollback.
+  - **Tool** `estore daysums-drop --tenant … --dir … --ecId …` deletes all sums of one community (refuses a store
+    that does not exist), `estore daysums-drop --all --dir …` those of every community.
+  - **Way back:** normally the switch (`daysums.enabled: false`), same version. **Rollback to an older version:
+    delete all `DAY` keys first:** stop energystore, run `estore daysums-drop --all --dir <persistence.path>` with
+    the binary or image of this version, then deploy the older version. The older version neither reads nor drops
+    the sums; they would be stale when this version runs again.
 
 ## [1.12.0] – 2026-11-28
 

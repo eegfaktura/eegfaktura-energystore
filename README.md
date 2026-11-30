@@ -107,11 +107,13 @@ billing).
 ### Operations: day sums of the energy report
 
 The energy report (`POST /eeg/v2/{ecid}/report`) keeps the summed values of every calendar day in the store of the
-community (bucket `daysum`, key `DAY/jjjj/mm/tt`, about 25 kB per day for 1,100 metering points) and reads them
-instead of the quarter-hour rows. A day without a sum is computed from its rows by the next report and stored, except
-while an import, Excel upload or raw-data delete of the community holds its write lock (the report then does not
-wait and stores nothing). Every write of rows drops the sums of its days first. Reports with time windows (ZVT) read
-the rows.
+community (bucket `daysum`, key `DAY/jjjj/mm/tt`) and reads them instead of the quarter-hour rows. Size for
+800 consumers and 330 producers: about 25 kB per day and 9 MB per year uncompressed (8 bytes per value), about 7 MB
+per year on disk after Badger's compression (estimate of the concept's prototype). A day without a sum is computed
+from its rows by the next report and stored, except while an import, Excel upload or raw-data delete of the
+community holds its write lock (the report then does not wait and stores nothing). Days without rows after the
+last day with rows of the period are not stored. Every write of rows drops the sums of its days first. Reports
+with time windows (ZVT) read the rows.
 
 - `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reads and stores no sums; writing
   rows still drops them.
@@ -119,10 +121,19 @@ the rows.
   stored day again from its rows. A difference is logged as error `day sum differs from its rows` (with tenant,
   ecId and day) and the sum is dropped.
 
-Delete all sums of one community with energystore stopped, like the other tools:
-`estore daysums-drop --tenant <tenant> --dir <persistence.path> --ecId <ecId>`. Needed after rows were changed past
-energystore (a restored backup, a copied store), and for **every** community before an older energystore version
-runs on the stores: it neither reads nor drops the sums, so they would be stale when this version runs again.
+Delete the sums with energystore stopped, like the other tools:
+`estore daysums-drop --tenant <tenant> --dir <persistence.path> --ecId <ecId>` for one community (a store that does
+not exist is refused), `estore daysums-drop --all --dir <persistence.path>` for every community under the path. One
+community is needed after its rows were changed past energystore (a restored backup, a copied store).
+
+**Way back.** Normally switch the sums off (`daysums.enabled: false`), same version, no further step. Going back to
+an energystore version without day sums: the older version neither reads nor drops them, so they would be stale
+when this version runs again. Therefore:
+
+1. stop energystore (scale to 0);
+2. run `estore daysums-drop --all --dir <persistence.path>` with the binary or image of **this** version (the older
+   one has no such command) on the same volume;
+3. deploy and start the older version.
 
 ### Running the Service
 
