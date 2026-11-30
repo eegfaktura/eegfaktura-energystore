@@ -99,3 +99,16 @@ func TestTryLockWrites(t *testing.T) {
 	assert.False(t, ok, "held by the report")
 	unlockTry()
 }
+
+// TakeDiscardedDays returns the days of the CP rows written through the handle, once, in ascending order.
+func TestTakeDiscardedDays(t *testing.T) {
+	db := daySumStore(t)
+	assert.Empty(t, db.TakeDiscardedDays())
+	require.NoError(t, db.SetLines([]*model.RawSourceLine{
+		{Id: "CP/2025/03/31/00/00/00"}, {Id: "CP/2025/03/30/02/00/00"}, {Id: "CP/2025/03/31/00/15/00"}, {Id: "XX/2025/04/01/00/00/00"}}))
+	require.NoError(t, db.SetLine(&model.RawSourceLine{Id: "CP/2025/10/26/02/00/00"}))
+
+	day := func(m time.Month, d int) time.Time { return time.Date(2025, m, d, 0, 0, 0, 0, time.Local) }
+	assert.Equal(t, []time.Time{day(3, 30), day(3, 31), day(10, 26)}, db.TakeDiscardedDays())
+	assert.Empty(t, db.TakeDiscardedDays(), "taken")
+}

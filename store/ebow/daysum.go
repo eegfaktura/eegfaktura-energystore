@@ -3,6 +3,7 @@ package ebow
 import (
 	"bytes"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -98,7 +99,8 @@ func (b *BowStorage) DropDaySums() error {
 }
 
 // discardDaySums drops the day sums of every day the lines belong to. Every writer of rows calls it before
-// it writes them: if the write fails half way, the sum is missing, never stale.
+// it writes them: if the write fails half way, the sum is missing, never stale. The days of CP rows are also
+// kept in the handle for TakeDiscardedDays.
 func (b *BowStorage) discardDaySums(lines []*model.RawSourceLine) error {
 	seen := map[string]bool{}
 	var keys []string
@@ -108,10 +110,32 @@ func (b *BowStorage) discardDaySums(lines []*model.RawSourceLine) error {
 			if k := "DAY/" + p[1] + "/" + p[2] + "/" + p[3]; !seen[k] {
 				seen[k] = true
 				keys = append(keys, k)
+				if p[0] == "CP" {
+					if b.discarded == nil {
+						b.discarded = map[string]bool{}
+					}
+					b.discarded[k] = true
+				}
 			}
 		}
 	}
 	return b.deleteDaySums(keys)
+}
+
+// TakeDiscardedDays returns the days (local midnight, ascending) whose sums writes of CP rows through this
+// handle dropped since it was opened or last asked, and forgets them. The MQTT import computes them again
+// at the end of its session (calculation.PrecomputeDaySums). Not safe for concurrent use with writes
+// through the same handle.
+func (b *BowStorage) TakeDiscardedDays() []time.Time {
+	days := make([]time.Time, 0, len(b.discarded))
+	for k := range b.discarded {
+		if day, err := time.ParseInLocation("DAY/2006/01/02", k, time.Local); err == nil {
+			days = append(days, day)
+		}
+	}
+	b.discarded = nil
+	sort.Slice(days, func(i, j int) bool { return days[i].Before(days[j]) })
+	return days
 }
 
 func (b *BowStorage) deleteDaySums(keys []string) error {
