@@ -1,6 +1,7 @@
 package excel
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ import (
 
 // skippedRowWorkbook has rows the importer cannot handle (not a header, not a date) in A3 to A5;
 // A3 has a style of its own; rows 1 and 2 are empty.
-func skippedRowWorkbook(t *testing.T) (*excelize.File, int) {
+func skippedRowWorkbook(t *testing.T) *excelize.File {
 	t.Helper()
 	f := excelize.NewFile()
 	t.Cleanup(func() { _ = f.Close() })
@@ -24,7 +25,7 @@ func skippedRowWorkbook(t *testing.T) (*excelize.File, int) {
 	style, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true, Italic: true}})
 	require.NoError(t, err)
 	require.NoError(t, f.SetCellStyle("Sheet1", "A3", "A3", style))
-	return f, style
+	return f
 }
 
 func captureLog(t *testing.T) *logcapture.Buffer {
@@ -37,12 +38,27 @@ func captureLog(t *testing.T) *logcapture.Buffer {
 // right): reading it made excelize load the whole sheet into memory, on every EDA file (its first
 // row, the disclaimer, is skipped). The styled cell stays in the workbook: a style must not matter.
 func TestSkippedRowSummary_New(t *testing.T) {
-	f, _ := skippedRowWorkbook(t)
+	f := skippedRowWorkbook(t)
 	out := captureLog(t)
 
 	_ = ImportExcelEnergyFileNew(context.Background(), f, "Sheet1", setupMock()) // no energy data: error expected
 
 	assertSkippedSummary(t, out.String())
+}
+
+// The import streams an opened file: the worksheet is never loaded into memory (excelize keeps a loaded sheet
+// in f.Sheet; SetCellStyle, GetCellStyle, GetCellValue and the like load it, and Rows then marshals it back).
+func TestImportStreamsTheSheet(t *testing.T) {
+	buf, err := skippedRowWorkbook(t).WriteToBuffer()
+	require.NoError(t, err)
+	f, closeFile, err := OpenReader(bytes.NewReader(buf.Bytes()), "stream.xlsx")
+	require.NoError(t, err)
+	t.Cleanup(closeFile)
+
+	_ = ImportExcelEnergyFileNew(context.Background(), f, "Sheet1", setupMock()) // no energy data: error expected
+
+	_, loaded := f.Sheet.Load("xl/worksheets/sheet1.xml")
+	assert.False(t, loaded, "the import loaded the whole worksheet")
 }
 
 func assertSkippedSummary(t *testing.T, log string) {
