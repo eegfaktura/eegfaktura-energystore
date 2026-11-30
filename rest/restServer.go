@@ -333,7 +333,7 @@ func fetchIntraDayReportV2() middleware.JWTHandlerFunc {
 			return
 		}
 
-		resp, err := store.QueryIntraDayReport(tenant, ecid, time.UnixMilli(request.Start), time.UnixMilli(request.End))
+		resp, err := calculation.IntraDayReport(tenant, ecid, time.UnixMilli(request.Start), time.UnixMilli(request.End))
 		glog.V(4).Infof("tenant=%s Time Monitor fetchIntraDayReport. %v Sec.", tenant, time.Now().Sub(startMonitor).Seconds())
 		if err != nil {
 			respondWithQueryError(r.Context(), w, http.StatusBadRequest, err)
@@ -361,7 +361,7 @@ func fetchLoadCurveReportV2() middleware.JWTHandlerFunc {
 			return
 		}
 
-		resp, err := store.QueryLoadCurveReport(tenant, ecid, time.UnixMilli(request.Start), time.UnixMilli(request.End))
+		resp, err := calculation.LoadCurveReport(tenant, ecid, time.UnixMilli(request.Start), time.UnixMilli(request.End))
 		glog.V(4).Infof("Time Monitor fetchLoadCurveReport. %v\n", time.Now().Sub(startMonitor))
 		if err != nil {
 			respondWithQueryError(r.Context(), w, http.StatusBadRequest, err)
@@ -395,7 +395,7 @@ func getLoadCurveReportV2() middleware.JWTHandlerFunc {
 			return
 		}
 
-		resp, err := store.QueryLoadCurveReport(tenant, ecid, time.UnixMilli(start), time.UnixMilli(end))
+		resp, err := calculation.LoadCurveReport(tenant, ecid, time.UnixMilli(start), time.UnixMilli(end))
 		glog.V(4).Infof("Time Monitor fetchLoadCurveReport. %v\n", time.Now().Sub(startMonitor))
 		if err != nil {
 			respondWithQueryError(r.Context(), w, http.StatusBadRequest, err)
@@ -424,7 +424,7 @@ func fetchCombinedReportV2() middleware.JWTHandlerFunc {
 			return
 		}
 
-		resp, err := store.QueryCombinedReports(tenant, ecid, request.Reports, time.UnixMilli(request.Start), time.UnixMilli(request.End))
+		resp, err := calculation.CombinedReports(tenant, ecid, request.Reports, time.UnixMilli(request.Start), time.UnixMilli(request.End))
 		glog.V(4).Infof("Time Monitor fetchCombinedReport. %v\n", time.Now().Sub(startMonitor))
 		if err != nil {
 			respondWithQueryError(r.Context(), w, http.StatusBadRequest, err)
@@ -468,7 +468,7 @@ func getCombinedReportV2() middleware.JWTHandlerFunc {
 			return
 		}
 
-		resp, err := store.QueryCombinedReports(tenant, ecid, request.Reports, time.UnixMilli(request.Start), time.UnixMilli(request.End))
+		resp, err := calculation.CombinedReports(tenant, ecid, request.Reports, time.UnixMilli(request.Start), time.UnixMilli(request.End))
 		glog.V(4).Infof("Time Monitor fetchCombinedReport. %v\n", time.Now().Sub(startMonitor))
 		if err != nil {
 			respondWithQueryError(r.Context(), w, http.StatusBadRequest, err)

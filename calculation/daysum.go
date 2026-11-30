@@ -13,6 +13,7 @@ import (
 
 	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/model"
+	"at.ourproject/energystore/store"
 	"at.ourproject/energystore/store/ebow"
 	"at.ourproject/energystore/utils"
 )
@@ -27,9 +28,10 @@ const (
 	daySumsEnabledKey   = "daysums.enabled"
 	daySumsCheckRateKey = "daysums.checkRate"
 	// daySumVersion: bump it on every change to the per-day calculation (appendResults, AllocDynamicV2, the
-	// 6-digit rounding of appendEnergyToParticipantMeter) or to the encoding. A stored sum of another version
-	// is computed again and overwritten; without the bump the report would read the old values.
-	daySumVersion = 1
+	// 6-digit rounding of appendEnergyToParticipantMeter, store.HourValues.AddLine) or to the encoding. A stored
+	// sum of another version is computed again and overwritten; without the bump the report would read the old
+	// values. 2: last row id and hour values (stage 2).
+	daySumVersion = 2
 	// daySumRowPrefix: day sums are sums of the CP rows, the rows SetLinesRaw drops them for.
 	daySumRowPrefix = "CP"
 )
@@ -44,44 +46,54 @@ var pickSample = rand.Intn
 
 // daySum is the day callback's input of one day: the rounded consumer values and the producer values, by
 // SourceIdx, and the first row of the day, whose time the callback compares with From/Until. A day without
-// rows has no first row and no values.
+// rows has no first row and no values. The id of the last row and the hour values are for the dashboard
+// queries (daysum_dashboard.go).
 type daySum struct {
-	firstId                       string
+	firstId, lastId               string
 	first                         time.Time
 	cons, shar, alloc, prod, dist []float64
+	hours                         [24]store.HourValues
 }
 
 func daySumsEnabled() bool { return viper.GetBool(daySumsEnabledKey) }
 
 func daySumCheckRate() float64 { return viper.GetFloat64(daySumsCheckRateKey) }
 
-// encode: version byte, first row id (uint16 length), then cons, shar, alloc, prod, dist as uint32 length and
-// float64 values, little endian.
+// encode: version byte, first and last row id (uint16 length each), then cons, shar, alloc, prod, dist as
+// uint32 length and float64 values, then the hours (encodeHours), little endian.
 func (d *daySum) encode() []byte {
 	buf := []byte{daySumVersion}
-	buf = binary.LittleEndian.AppendUint16(buf, uint16(len(d.firstId)))
-	buf = append(buf, d.firstId...)
+	for _, id := range []string{d.firstId, d.lastId} {
+		buf = binary.LittleEndian.AppendUint16(buf, uint16(len(id)))
+		buf = append(buf, id...)
+	}
 	for _, v := range [][]float64{d.cons, d.shar, d.alloc, d.prod, d.dist} {
 		buf = binary.LittleEndian.AppendUint32(buf, uint32(len(v)))
 		for _, f := range v {
 			buf = binary.LittleEndian.AppendUint64(buf, math.Float64bits(f))
 		}
 	}
-	return buf
+	return encodeHours(buf, &d.hours)
 }
 
 var errDaySumFormat = errors.New("day sum: unknown format")
 
 func decodeDaySum(b []byte) (*daySum, error) {
-	if len(b) < 3 || b[0] != daySumVersion {
+	if len(b) < 1 || b[0] != daySumVersion {
 		return nil, errDaySumFormat
 	}
-	n := int(binary.LittleEndian.Uint16(b[1:]))
-	if len(b) < 3+n {
-		return nil, errDaySumFormat
+	d := &daySum{}
+	b = b[1:]
+	for _, id := range []*string{&d.firstId, &d.lastId} {
+		if len(b) < 2 {
+			return nil, errDaySumFormat
+		}
+		n := int(binary.LittleEndian.Uint16(b))
+		if b = b[2:]; len(b) < n {
+			return nil, errDaySumFormat
+		}
+		*id, b = string(b[:n]), b[n:]
 	}
-	d := &daySum{firstId: string(b[3 : 3+n])}
-	b = b[3+n:]
 	for _, v := range []*[]float64{&d.cons, &d.shar, &d.alloc, &d.prod, &d.dist} {
 		if len(b) < 4 {
 			return nil, errDaySumFormat
@@ -96,7 +108,7 @@ func decodeDaySum(b []byte) (*daySum, error) {
 		}
 		b = b[8*l:]
 	}
-	if len(b) != 0 {
+	if b, ok := decodeHours(b, &d.hours); !ok || len(b) != 0 {
 		return nil, errDaySumFormat
 	}
 	if d.firstId != "" {
@@ -132,6 +144,8 @@ func computeDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.
 		if d.firstId == "" {
 			d.firstId, d.first = line.Id, ts
 		}
+		d.lastId = line.Id
+		d.hours[ts.Hour()].AddLine(&line)
 		if err := appendResults(&line, allocFunc, results); err != nil {
 			return nil, err
 		}

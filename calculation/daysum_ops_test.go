@@ -12,6 +12,7 @@ import (
 
 	"at.ourproject/energystore/internal/testsupport/logcapture"
 	"at.ourproject/energystore/model"
+	"at.ourproject/energystore/store"
 	"at.ourproject/energystore/store/ebow"
 )
 
@@ -33,8 +34,10 @@ func mayReport(t *testing.T, out string) *model.ReportResponse {
 func TestDaySumEncodeDecode(t *testing.T) {
 	for _, d := range []*daySum{
 		{},
-		{firstId: "CP/2025/10/26/00/15/00", cons: []float64{1.5, -0.000001}, shar: []float64{0}, alloc: []float64{2, 3},
-			prod: []float64{0.12345678901}, dist: nil},
+		{firstId: "CP/2025/10/26/00/15/00", lastId: "CP/2025/10/26/23/45/00", cons: []float64{1.5, -0.000001},
+			shar: []float64{0}, alloc: []float64{2, 3}, prod: []float64{0.12345678901}, dist: nil,
+			hours: [24]store.HourValues{2: {Consumed: 1.25, Allocated: 0.5, Distributed: 0.25, Produced: 3, Unused: 0.1,
+				QoVConsumer: 3, QoVProducer: -1}}},
 	} {
 		got, err := decodeDaySum(d.encode())
 		require.NoError(t, err)
@@ -44,7 +47,8 @@ func TestDaySumEncodeDecode(t *testing.T) {
 		}
 	}
 	valid := (&daySum{firstId: "CP/2025/10/26/00/00/00", cons: []float64{1}}).encode()
-	for _, b := range [][]byte{nil, {2, 0, 0}, valid[:len(valid)-1], append(valid, 0)} {
+	// {1, 0, 0}: an empty day of version 1 (no last row id, no hours) is computed again
+	for _, b := range [][]byte{nil, {1, 0, 0}, valid[:len(valid)-1], append(valid, 0)} {
 		_, err := decodeDaySum(b)
 		assert.ErrorIs(t, err, errDaySumFormat)
 	}

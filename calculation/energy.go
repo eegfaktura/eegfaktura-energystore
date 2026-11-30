@@ -89,14 +89,18 @@ func EnergyReportV2(tenant, ecid string, participants []model.ParticipantReport,
 
 func EnergySummary(tenant, ecid string, year, segment int, periodCode string) (interface{}, error) {
 	c, _ := store.NewEnergySummary()
-	e := &store.Engine{Consumer: c}
 
 	start, end, err := utils.PeriodToStartEndTime(year, segment, periodCode)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := e.Query(tenant, ecid, start, end); err != nil && !errors.Is(err, ebow.ErrNoRows) {
+	if hc, ok := fromHours(c, start, end); ok {
+		err = queryHours(tenant, ecid, hc, start, end)
+	} else {
+		err = (&store.Engine{Consumer: c}).Query(tenant, ecid, start, end)
+	}
+	if err != nil && !errors.Is(err, ebow.ErrNoRows) {
 		return nil, err
 	}
 	return (c.(*store.EnergySummary)).GetResult(), nil
