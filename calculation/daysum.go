@@ -159,27 +159,6 @@ func lazyDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Tim
 	return storeDaySum(db, allocFunc, day, storeEmpty)
 }
 
-// storeDaySum returns the stored sum of day or computes and stores it; the caller holds the write lock.
-func storeDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time, storeEmpty bool) (*daySum, error) {
-	key := ebow.DaySumKey(day)
-	if raw, err := db.GetDaySum(key); err == nil {
-		if d, err := decodeDaySum(raw); err == nil {
-			return d, nil
-		}
-	}
-	d, err := computeDaySum(db, allocFunc, day)
-	if err != nil {
-		return nil, err
-	}
-	if d.firstId == "" && !storeEmpty {
-		return d, nil
-	}
-	if err := db.PutDaySum(key, d.encode()); err != nil {
-		glog.Warningf("day sum %s not stored tenant=%s ecId=%s: %v", key, db.GetTenant(), db.GetEcId(), err)
-	}
-	return d, nil
-}
-
 // loadDaySums returns the day sums of first..last, one per day: stored ones read without a lock, missing
 // ones computed (and stored where possible). A day without rows is stored only before the last day with rows
 // of the period: no sums for years without data or for days not delivered yet. For daySumCheckRate of the

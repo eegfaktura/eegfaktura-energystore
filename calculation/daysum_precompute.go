@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/viper"
 
+	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/store/ebow"
 )
 
@@ -43,4 +44,26 @@ func precomputeDaySum(db *ebow.BowStorage, day time.Time) error {
 	defer db.LockWrites()()
 	_, err := storeDaySum(db, AllocDynamicV2, day, false)
 	return err
+}
+
+// storeDaySum returns the stored sum of day or computes and stores it; the caller holds the write lock
+// (lazyDaySum: TryLockWrites, precomputeDaySum: LockWrites).
+func storeDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time, storeEmpty bool) (*daySum, error) {
+	key := ebow.DaySumKey(day)
+	if raw, err := db.GetDaySum(key); err == nil {
+		if d, err := decodeDaySum(raw); err == nil {
+			return d, nil
+		}
+	}
+	d, err := computeDaySum(db, allocFunc, day)
+	if err != nil {
+		return nil, err
+	}
+	if d.firstId == "" && !storeEmpty {
+		return d, nil
+	}
+	if err := db.PutDaySum(key, d.encode()); err != nil {
+		glog.Warningf("day sum %s not stored tenant=%s ecId=%s: %v", key, db.GetTenant(), db.GetEcId(), err)
+	}
+	return d, nil
 }
