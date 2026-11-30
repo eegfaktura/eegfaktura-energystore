@@ -37,6 +37,17 @@ func AllocDynamicV2(consumerMatrix, producerMatrix *model.Matrix) (*model.Matrix
 	return allocResult, shareResult, prodResult
 }
 
+// periodLinePrefix and periodLineRange deliver the rows of a report period. Prototype day sums
+// (branch proto/tagessummen-2026-11-30): the prototype test swaps them for a source that reads the
+// stored day sums; the service always uses the rows as before.
+var periodLinePrefix = func(db *ebow.BowStorage, _ *model.CounterPointMetaInfo, prefix string) ebow.IRange {
+	return db.GetLinePrefix(prefix)
+}
+
+var periodLineRange = func(db *ebow.BowStorage, _ *model.CounterPointMetaInfo, bucket, key, until string) ebow.IRange {
+	return db.GetLineRange(bucket, key, until)
+}
+
 type ValueIterator interface {
 	Next(result interface{}) bool
 	Err() error
@@ -218,7 +229,7 @@ func CalculateMonthlyPeriodV2(db *ebow.BowStorage, report *model.ReportResponse,
 
 	reportValues := ConvertToMeterMap(report)
 
-	iter := db.GetLinePrefix(fmt.Sprintf("%s/%d/%.2d/", rowPrefix, year, segment))
+	iter := periodLinePrefix(db, metaInfo, fmt.Sprintf("%s/%d/%.2d/", rowPrefix, year, segment))
 	defer iter.Close()
 
 	startDate := time.Date(year, time.Month(segment), 1, 0, 0, 0, 0, time.Local)
@@ -236,7 +247,7 @@ func CalculateBiAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse
 
 	reportValues := ConvertToMeterMap(report)
 
-	iter := db.GetLineRange(rowPrefix,
+	iter := periodLineRange(db, metaInfo, rowPrefix,
 		fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*6)+1),
 		fmt.Sprintf("%.4d/%.2d/", year, segment*6),
 	)
@@ -263,7 +274,7 @@ func CalculateQuarterlyPeriodV2(db *ebow.BowStorage, report *model.ReportRespons
 
 	reportValues := ConvertToMeterMap(report)
 
-	iter := db.GetLineRange(rowPrefix,
+	iter := periodLineRange(db, metaInfo, rowPrefix,
 		fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*3)+1),
 		fmt.Sprintf("%.4d/%.2d/", year, segment*3),
 	)
@@ -290,7 +301,7 @@ func CalculateAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, 
 
 	reportValues := ConvertToMeterMap(report)
 
-	iter := db.GetLinePrefix(fmt.Sprintf("%s/%d/", rowPrefix, year))
+	iter := periodLinePrefix(db, metaInfo, fmt.Sprintf("%s/%d/", rowPrefix, year))
 	defer iter.Close()
 
 	startDate := time.Date(year, time.Month(1), 1, 0, 0, 0, 0, time.Local)
