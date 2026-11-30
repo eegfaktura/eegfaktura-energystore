@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,7 +32,11 @@ const lateConsumer = "AT0030000000000000000000000000002"
 func juneReport(t *testing.T, daySums bool) string {
 	t.Helper()
 	viper.Set("daysums.enabled", daySums)
-	defer viper.Set("daysums.enabled", nil)
+	viper.Set("daysums.checkRate", 0) // the random check could repair a stale sum and hide a missing discard
+	defer func() {
+		viper.Set("daysums.enabled", nil)
+		viper.Set("daysums.checkRate", nil)
+	}()
 	from, until := june1.UnixMilli(), june1.AddDate(0, 0, 29).UnixMilli()
 	meter := func(id, dir string) model.ParticipantReport {
 		return model.ParticipantReport{ParticipantId: id, Meters: []*model.MeterReport{{MeterId: id, MeterDir: dir, From: from, Until: until}}}
@@ -59,7 +66,7 @@ func withDaySums(t *testing.T) (string, string) {
 	dir := testsupport.UseTempPersistence(t)
 	importMQTT(t, consumerMsg(june1, 192, "L1"), producerMsg(june1, 192, "L1"))
 	before := juneReport(t, true)
-	require.Equal(t, 30, daySumCount(t))
+	require.Equal(t, 2, daySumCount(t), "1 and 2 June; none after the last day with rows")
 	return dir, before
 }
 
@@ -75,7 +82,7 @@ func TestS14_DaySumsAfterMQTTImport(t *testing.T) {
 	_, before := withDaySums(t)
 	importMQTT(t, testsupport.CrMsg(ecId, consumer).Direction(model.CONSUMER_DIRECTION).
 		Energy(june1, "L2", map[model.MeterCodeValue][]float64{model.CODE_CON: {9.99}}).Message())
-	require.Equal(t, 29, daySumCount(t), "the import dropped 1 June")
+	require.Equal(t, 1, daySumCount(t), "the import dropped 1 June")
 	sameAsRows(t, before)
 }
 
@@ -91,7 +98,7 @@ func TestS14_DaySumsAfterMQTTBatch(t *testing.T) {
 	})
 	imp.Close()
 	require.Equal(t, []error{nil, nil}, errs)
-	require.Equal(t, 29, daySumCount(t), "the batch dropped 2 June")
+	require.Equal(t, 1, daySumCount(t), "the batch dropped 2 June")
 	sameAsRows(t, before)
 }
 
@@ -115,8 +122,26 @@ func TestS14_DaySumsAfterRawDataDelete(t *testing.T) {
 // runTool runs an estore command as the operator does, on the store of this test.
 func runTool(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	cmd.RootCmd.SetArgs(append(args, "--tenant", tenant, "--dir", dir, "--ecId", ecId))
-	require.NoError(t, cmd.RootCmd.Execute())
+	require.NoError(t, execTool(t, append(args, "--tenant", tenant, "--dir", dir, "--ecId", ecId)...))
+}
+
+// execTool runs an estore command. The flags are package variables of cmd and keep their values between runs;
+// they are put back to their defaults when the test ends.
+func execTool(t *testing.T, args ...string) error {
+	t.Helper()
+	t.Cleanup(func() {
+		cmd.RootCmd.SetArgs(nil)
+		reset := func(f *pflag.Flag) {
+			_ = f.Value.Set(f.DefValue)
+			f.Changed = false
+		}
+		cmd.RootCmd.PersistentFlags().VisitAll(reset)
+		for _, c := range cmd.RootCmd.Commands() {
+			c.Flags().VisitAll(reset)
+		}
+	})
+	cmd.RootCmd.SetArgs(args)
+	return cmd.RootCmd.Execute()
 }
 
 func TestS14_DaySumsAfterReset(t *testing.T) {
@@ -138,6 +163,31 @@ func TestS14_DaySumsDropTool(t *testing.T) {
 	assert.Equal(t, before, juneReport(t, true))
 }
 
+// --all drops the sums of every community under --dir (rollback before an older version).
+func TestS14_DaySumsDropToolAll(t *testing.T) {
+	dir, _ := withDaySums(t)
+	other, err := ebow.OpenStorage("TE100002", "RC100002")
+	require.NoError(t, err)
+	require.NoError(t, other.PutDaySum("DAY/2026/06/01", []byte{1}))
+	other.Close()
+
+	require.NoError(t, execTool(t, "daysums-drop", "--all", "--dir", dir))
+	assert.Zero(t, daySumCount(t))
+	other, err = ebow.OpenStorage("TE100002", "RC100002")
+	require.NoError(t, err)
+	defer other.Close()
+	_, err = other.GetDaySum("DAY/2026/06/01")
+	assert.ErrorIs(t, err, ebow.ErrNotFound)
+}
+
+// A mistyped community is refused; the tool does not create an empty store for it.
+func TestS14_DaySumsDropToolUnknownStore(t *testing.T) {
+	dir, _ := withDaySums(t)
+	assert.Error(t, execTool(t, "daysums-drop", "--tenant", tenant, "--dir", dir, "--ecId", "RC999999"))
+	assert.NoDirExists(t, filepath.Join(dir, strings.ToLower(tenant), "RC999999"))
+	assert.Equal(t, 2, daySumCount(t))
+}
+
 // Criterion 5: a metering point that arrives later reads 0 from the older day sums and its values where it
 // has data.
 func TestS14_DaySumsLateMeter(t *testing.T) {
@@ -145,7 +195,7 @@ func TestS14_DaySumsLateMeter(t *testing.T) {
 	late := testsupport.CrMsg(ecId, lateConsumer).Direction(model.CONSUMER_DIRECTION).Energy(june1.AddDate(0, 0, 1), "L1",
 		map[model.MeterCodeValue][]float64{model.CODE_CON: values(cons, 96), model.CODE_SHARE: values(share, 96), model.CODE_COVER: values(cover, 96)}).Message()
 	importMQTT(t, late)
-	require.Equal(t, 29, daySumCount(t), "only 2 June dropped")
+	require.Equal(t, 1, daySumCount(t), "only 2 June dropped")
 
 	got := juneReport(t, true)
 	require.Equal(t, juneReport(t, false), got)
