@@ -40,6 +40,25 @@ this changelog highlights the changes relevant for overview and operations.
     in a one-off pod with the image of this version and the energystore PVC (steps in the README, "Way back"),
     check its output, then deploy the older version. The older version neither reads nor drops the sums; they
     would be stale when this version runs again.
+- **Dashboard queries from the day sums** (platform#289, stage 2): every day sum also keeps the community values per
+  hour (consumption, allocated, distributed, production, surplus and the quality of consumers and producers; 24
+  hours by the wall-clock hour of the row id, about 1.2 kB per day). `/summary`, `/load-curve-report` (segments of
+  days, weeks or months), `/intra-day-report` and `/combined-report` read them instead of the rows for periods of
+  at most 12 months; the load curve of one day or over 12 months, `/billing-check`, the raw values and the Excel
+  exports stay on the rows. Same JSON, same segments, names, counts and order. **Values can differ in the last
+  digits** (other order of the additions; the tests allow 1e-6 kWh per value). A day sum missing for them is
+  computed and stored as for the report, so the first dashboard call of a period without sums takes as long as
+  the first report. The format version of the day sums goes up to 2: sums stored by an earlier build are computed
+  again. Callers: eegfaktura-web (dashboard), eegfaktura-v3 (`EnergyStoreWitness.kt`, tolerance 0.001 kWh); no
+  path or field changes.
+
+### Changed
+- **`/summary` and the `summary` part of `/combined-report` from the day sums: `qoVConsumer` and `qoVProducer` count
+  every metering point** (decision on open question 7b of the concept). From the rows the summary left out the
+  last consumer and the last producer of every row, the load curve and intra-day did not; now all three use the
+  same quality per hour. **Reported values change** where only the last consumer or producer has a substitute or
+  missing value (e.g. `qoVConsumer` 3 instead of 0). eegfaktura-web does not read these fields; with
+  `daysums.enabled: false` the summary reads the rows as before.
 
 ## [1.12.0] – 2026-11-28
 

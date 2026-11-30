@@ -115,8 +115,16 @@ community holds its write lock (the report then does not wait and stores nothing
 last day with rows of the period are not stored. Every write of rows drops the sums of its days first. Reports
 with time windows (ZVT) read the rows.
 
-- `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reads and stores no sums; writing
-  rows still drops them.
+The dashboard queries `/summary`, `/load-curve-report` (segments of days, weeks or months), `/intra-day-report` and
+`/combined-report` read the community values per hour that every day sum also keeps (24 hours by the wall-clock hour
+of the row id, about 1.2 kB per day), for periods of at most 12 months; a load curve of quarter hours (one day, or
+over 12 months), longer periods, `/billing-check`, the raw values and the Excel exports read the rows. A day sum
+missing for them is computed and stored as for the report. Their values can differ from the rows in the last
+digits (other order of the additions). The quality of `/summary` (`qoVConsumer`, `qoVProducer`) counts every
+metering point; from the rows it left out the last consumer and producer of a row.
+
+- `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reads and stores no sums (report
+  and dashboard queries read the rows); writing rows still drops them.
 - `daysums.checkRate` (env `ENERGYSTORE_DAYSUMS_CHECKRATE`, default `0.01`): share of reports that compute one
   stored day again from its rows. A difference is logged as error `day sum differs from its rows` (with tenant,
   ecId and day) and the sum is dropped.
