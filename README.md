@@ -120,6 +120,14 @@ with time windows (ZVT) read the rows.
 - `daysums.checkRate` (env `ENERGYSTORE_DAYSUMS_CHECKRATE`, default `0.01`): share of reports that compute one
   stored day again from its rows. A difference is logged as error `day sum differs from its rows` (with tenant,
   ecId and day) and the sum is dropped.
+- `daysums.precompute` (env `ENERGYSTORE_DAYSUMS_PRECOMPUTE`, default `true`): when the MQTT import closes the store
+  of a community after 15 s without a message (or after 2 s while more than `import.parallel` are idle), it first
+  computes the sums of the days its imports dropped, so the first report after a delivery reads them. It waits
+  for the write lock of each day; meanwhile new messages of the community wait. One INFO line per community:
+  `day sums: precomputed tenant=… ecId=… days=… in … ms`. Nothing is precomputed when a store is closed for
+  `import.maxOpen` or on shutdown, after an Excel upload, a raw-data delete or a tool, or with `daysums.enabled`
+  off. A failure logs `day sums: precompute failed` (a panic: `panic while precomputing day sums`); the next
+  report then computes the missing days.
 
 Delete the sums with energystore stopped, like the other tools:
 `estore daysums-drop --tenant <tenant> --dir <persistence.path> --ecId <ecId>` for one community (a store that does

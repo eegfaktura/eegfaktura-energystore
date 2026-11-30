@@ -18,3 +18,5 @@ daysums:
   enabled: true
   # share of reports that compute one stored day again from its rows and compare
   checkRate: 0.01
+  # compute the day sums an MQTT import dropped when its session ends idle (README "day sums")
+  precompute: true
