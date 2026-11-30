@@ -66,6 +66,11 @@ this changelog highlights the changes relevant for overview and operations.
   quality. eegfaktura-web does not read these fields; with `daysums.enabled: false` the summary reads the rows as
   before.
 
+### Fixed
+- **Load curve (`/load-curve-report`, dashboard "Lastverteilung") keeps its last day, week or month when the data
+  end on the first quarter hour of it** (pre-existing error 261130-mm6). Before, that segment was left out with its
+  value. **The shown curve changes** in this case: one more bar at the end.
+
 ## [1.12.0] – 2026-11-28
 
 ### Changed
