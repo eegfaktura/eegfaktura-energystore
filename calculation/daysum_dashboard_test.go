@@ -251,7 +251,7 @@ func dashPeriods() [][2]time.Time {
 }
 
 // The data end with a single row at Monday 1 Dec 00:00: the last segment of a load curve of days, weeks or months
-// that starts there is left out, as from the rows (pre-existing error 261130-mm6, reproduced on purpose).
+// that starts there is reported from both paths (fixed error 261130-mm6).
 func TestDashboardFromHours(t *testing.T) {
 	lines := dashRows(dashLastQH)
 	compareDashboard(t, dashStore(t, lines), lines, dashPeriods())

@@ -46,9 +46,8 @@ this changelog highlights the changes relevant for overview and operations.
   days, weeks or months), `/intra-day-report` and `/combined-report` read them instead of the rows for periods of
   at most 12 months; the load curve of one day or over 12 months, `/billing-check`, the raw values and the Excel
   exports stay on the rows; `/combined-report` reads the hours only if all its parts can, else the rows (a report
-  without any part, e.g. `["report"]`, reads the rows). Same JSON, same segments, names, counts and order; the
-  load curve still leaves out a last segment whose only row is its first quarter hour (pre-existing error
-  261130-mm6, kept so both paths agree). **Values can differ in the last digits** (other order of the additions;
+  without any part, e.g. `["report"]`, reads the rows). Same JSON, same segments, names, counts and order.
+  **Values can differ in the last digits** (other order of the additions;
   the difference grows with the sum, relative about 1e-12: the prototype measured 4e-7 kWh on a year of 1.8 million
   kWh, the tests allow 1e-6 kWh). Only the row ids and hours are decoded for them, the hours lie at the start of
   the entry. A day sum missing for them is

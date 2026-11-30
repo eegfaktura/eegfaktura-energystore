@@ -42,7 +42,7 @@ func queryHours(tenant, ecid string, c store.HoursConsumer, start, end time.Time
 	}
 	days := make([]store.DayHours, len(sums))
 	for i, d := range sums {
-		days[i] = store.DayHours{Day: first.AddDate(0, 0, i), FirstId: d.firstId, LastId: d.lastId, Hours: &d.hours}
+		days[i] = store.DayHours{Day: first.AddDate(0, 0, i), FirstId: d.firstId, Hours: &d.hours}
 	}
 	return store.QueryHours(db, c, end, days)
 }
