@@ -2,7 +2,6 @@ package excel
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -33,23 +32,24 @@ func captureLog(t *testing.T) *logcapture.Buffer {
 	return logcapture.Capture(t, "LOG_LEVEL=info")
 }
 
-// Skipped rows give one warning per sheet with the count, the first skipped row and the style of
-// its first cell (261030-mm2: GetCellStyle got the cell's value instead of its reference and the
-// wrong error was checked, so the style was always 0), and no cell content.
-func TestSkippedRowNamesTheCellStyle_New(t *testing.T) {
-	f, style := skippedRowWorkbook(t)
+// Skipped rows give one warning per sheet with the count and the first skipped row, and no cell
+// content. The style of the first cell is no longer named (until 261030-mm2 it was always 0, then
+// right): reading it made excelize load the whole sheet into memory, on every EDA file (its first
+// row, the disclaimer, is skipped). The styled cell stays in the workbook: a style must not matter.
+func TestSkippedRowSummary_New(t *testing.T) {
+	f, _ := skippedRowWorkbook(t)
 	out := captureLog(t)
 
 	_ = ImportExcelEnergyFileNew(context.Background(), f, "Sheet1", setupMock()) // no energy data: error expected
 
-	assertSkippedSummary(t, out.String(), style)
+	assertSkippedSummary(t, out.String())
 }
 
-func assertSkippedSummary(t *testing.T, log string, style int) {
+func assertSkippedSummary(t *testing.T, log string) {
 	t.Helper()
 	assert.Equal(t, 1, strings.Count(log, "Could not handle row format"), "one line per sheet")
-	assert.Contains(t, log, fmt.Sprintf("Could not handle row format, 3 rows skipped; first skipped row 3 (cell style %d)", style))
-	assert.NotContains(t, log, "Error get cell format")
+	assert.Contains(t, log, "Could not handle row format, 3 rows skipped; first skipped row 3")
+	assert.NotContains(t, log, "cell style")
 	assert.NotContains(t, log, "unknown row")
 	assert.NotContains(t, log, "uploaded content")
 }
