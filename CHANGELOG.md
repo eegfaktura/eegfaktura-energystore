@@ -58,17 +58,22 @@ this changelog highlights the changes relevant for overview and operations.
 - **New endpoint `POST /eeg/v2/{ecid}/daily`** (platform#289, concept "Tagessummen im energystore (v1)", "Grundlage
   für v3"): per metering point and local day the value of every column, the number of quarter hours that arrived
   and their merged QoV (v3's `mergeQov` over the quarter hours that arrived), for up to 366 days and any list of
-  metering points (optional day window each, as in `/report`) in one call. The values are those of `/report` YM for
+  metering points (optional day window each as local days, checked as in `/report`) in one call. The values are those of `/report` YM for
   the day, bit for bit, including the `until` rule of the known error 261130-mm1. Same tenant and member checks as
   `/report`. **New contract between services**; future caller: eegfaktura-v3, **day level only**: it replaces the
   monthly `/report` calls and the zero-day `/raw` check of `DailySums.kt` and the day values (`slots`, `qov`) of
   `energy_quality_daily`, not the table, listener and recorder (v3's quality screens need hour and quarter-hour
   qualities). energystore-v2 has no `/daily`. Request and answer in the README. No existing endpoint changes.
-  - **Compact answer, streamed:** per meter entry `firstDate` and per column three arrays (`value`,
-    `quarterHours`, `qov`), element `k` for the local day `firstDate` + `k`; `firstDate` null and empty arrays
-    without days, `"columns": {}` for a metering point without energy. The answer is written meter by meter after
-    every check has passed and the day sums are loaded; an error after the first byte is logged and drops the
-    connection, so the client reads a broken body, never a complete JSON. Gzip as on the other routes. Measured
+  - **Provisional contract** until eegfaktura-v3 connects: changes are additive only, clients ignore unknown
+    fields.
+  - **Compact answer, streamed:** entries match the request by position; per entry the window used (`from`,
+    `until` as local days, as in the request), `direction` (`CONSUMPTION`/`GENERATION`, null without energy),
+    `firstDate` and per column three arrays (`value`, `quarterHours`, `qov`), element `k` for the local day
+    `firstDate` + `k`; `firstDate` null and empty arrays without days, `"columns": {}` for a metering point
+    without energy. Days that are not consecutive give 500, never shifted values. The answer is written meter by
+    meter after every check has passed and the day sums are loaded; an error after the first byte is logged (a
+    client gone at warn) and drops the connection, so the client reads a broken body, never valid JSON (with gzip
+    the gzip stream may still end cleanly: check the JSON). Gzip as on the other routes. Measured
     with 2,500 metering points (2,000 consumers, 500 producers) over a year of stored day sums, against the first
     form (an object per day and column, built in memory): JSON 174 MB → 41 MB, peak heap 731 MB → 144 MB (44 MB
     before the call; what stays is the day sums of the range), allocated 957 MB → 271 MB, 2.6 million → 0.26
@@ -78,7 +83,9 @@ this changelog highlights the changes relevant for overview and operations.
     2,000,000 meter days (entries × days, bounds the CPU time; about 90 MB of JSON); beyond, 400.
   - **Differences to v3's own reader:** a value with an unknown method (quality 0) counts as not arrived (v3:
     present with qov 0); on the autumn change day at most **96** quarter hours (v1 stores the doubled hour as one
-    row), so the caller must expect 96 there, not 100; `qov` 1 with `quarterHours` 0 means nothing arrived.
+    row), so the caller must expect 96 there, not 100; `qov` 1 with `quarterHours` 0 means nothing arrived. A
+    day can have `value` ≠ 0 with `quarterHours` 0 (values with quality 0): keep a day when `quarterHours` > 0 or
+    `value` ≠ 0, judge completeness by `quarterHours` only.
   - The day sums keep per value column the quarter hours with quality 1–3 and their largest quality (2 bytes per
     column, about 6 kB more per day for 800 consumers and 330 producers). Format version 3: after the deploy every
     stored sum is computed once more, so the first calls per community take as long as today.

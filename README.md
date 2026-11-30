@@ -196,9 +196,12 @@ the monthly loop stays. Same checks as `/report`: bearer token with the tenant (
 own metering points and reads them only for the time they were its own (403 otherwise, 503 when the backend cannot
 name them).
 
+**Provisional contract** until eegfaktura-v3 connects: changes are additive only (new fields, never a removed or
+renamed one or a changed meaning), and clients ignore fields they do not know.
+
 ```json
 {"from": "2026-03-29", "to": "2026-03-30",
- "meters": [{"meterId": "AT0030000000000000000000000000001", "from": 1774738800000, "until": 1774821600000},
+ "meters": [{"meterId": "AT0030000000000000000000000000001", "from": "2026-03-29", "until": "2026-03-30"},
             {"meterId": "AT0030000000000000000000000000002"}]}
 ```
 
@@ -206,28 +209,34 @@ name them).
 - Size limits: a request body over 4 MB, more than 10,000 entries in `meters`, or more than 2,000,000 meter days
   (entries in `meters` × days from `from` to `to`, a bound on the CPU time) is refused with 400. The largest
   community (2,630 metering points) fits over a whole year; split larger requests, e.g. by month.
-- `meters[].from`, `until`: the day window as in a `/report` request (epoch ms, the local day counts, both
-  included); missing or 0: the whole range. A metering point may be named more than once with different windows.
-  A window of instants `[from, to)` (v3) maps to `from` and `until` = `to` minus one day.
+- `meters[].from`, `until`: the day window of the entry, local days (`yyyy-mm-dd`) as `from`/`to`, both included;
+  missing, `""` or `null`: the range (`from`, `to`). Not a date: 400. The window is checked as in `/report`
+  (the same day check, below). A metering point may be named more than once with different windows.
+  A window of instants `[from, to)` (v3) maps to `from` = the local date of `from` and `until` = the local date of
+  `to` minus one **calendar day** (not 24 hours: across a time change that lands on the wrong day).
 - The default `until` is the last day of the range: like every `until` day, it is left out when its first row is not
-  at 00:00 (known error 261130-mm1, see below). A caller that needs that day asks for one day more.
+  at 00:00 (known error 261130-mm1, see below). A caller that needs that day asks for one day more; the answer then
+  also contains that extra day whenever it has a 00:00 row, so the caller trims the arrays by date.
 
-The answer has one entry per entry of `meters`, in their order, with the window used (`from`, `until`) and the
-days in a compact form: per column three arrays, element `k` belongs to the local day `firstDate` + `k` days.
+The answer has one entry per entry of `meters`, **matched by position** (index `i` of the answer is entry `i` of
+the request; not by `meterId`, `from` or `until`: a metering point may come twice, and a member's window is cut to
+its participation). Each entry has the window used (`from`, `until`, local days), the `direction` of the metering
+point (`CONSUMPTION` or `GENERATION` as in the energystore meta data, `null` without energy) and the days in a
+compact form: per column three arrays, element `k` belongs to the local day `firstDate` + `k` days.
 
 ```json
 {"from": "2026-03-29", "to": "2026-03-30",
- "meters": [{"meterId": "AT0030000000000000000000000000001", "from": 1774738800000, "until": 1774821600000,
-   "firstDate": "2026-03-29",
+ "meters": [{"meterId": "AT0030000000000000000000000000001", "from": "2026-03-29", "until": "2026-03-30",
+   "direction": "CONSUMPTION", "firstDate": "2026-03-29",
    "columns": {"consumption": {"value": [12.345678, 10.5], "quarterHours": [92, 96], "qov": [1, 1]},
                "allocation":  {"value": [3.2, 0], "quarterHours": [92, 96], "qov": [2, 1]},
                "utilization": {"value": [2.9, 0], "quarterHours": [76, 96], "qov": [1, 1]}}},
-   {"meterId": "AT0030000000000000000000000000002", "from": 1774738800000, "until": 1774821600000,
-   "firstDate": "2026-03-29",
+   {"meterId": "AT0030000000000000000000000000002", "from": "2026-03-29", "until": "2026-03-30",
+   "direction": "GENERATION", "firstDate": "2026-03-29",
    "columns": {"production": {"value": [40.5, 38], "quarterHours": [92, 96], "qov": [1, 1]},
                "allocation": {"value": [11.25, 9], "quarterHours": [92, 96], "qov": [3, 1]}}},
-   {"meterId": "AT0030000000000000000000000000003", "from": 1774738800000, "until": 1774821600000,
-   "firstDate": null, "columns": {}}]}
+   {"meterId": "AT0030000000000000000000000000003", "from": "2026-03-29", "until": "2026-03-30",
+   "direction": null, "firstDate": null, "columns": {}}]}
 ```
 
 - Columns as the intermediate values of `/report`: a consumer has `consumption` (v3 `CONSUMED`), `allocation`
@@ -237,14 +246,17 @@ days in a compact form: per column three arrays, element `k` belongs to the loca
   of the window (or `from`) on; the `until` day only with its 00:00 row (or on the 1st of a month), as in `/report`
   (known error energystore 261130-mm1; a fix changes both endpoints together). A day without rows is listed with
   0. Without such days `firstDate` is `null` and the arrays are empty (`[]`); a metering point or community without
-  energy (no meta record, direction unknown) has `"columns": {}`.
+  energy (no meta record, direction unknown) has `"direction": null` and `"columns": {}`. The endpoint checks that
+  the days are consecutive and answers 500 rather than shifted values.
 - `value` (kWh) is the value `/report` with `YM` gives for the day, bit for bit.
 - `quarterHours`: the quarter hours of the column with quality 1, 2 or 3 in the rows: at most 92 on the spring
   change day, 96 on other days. **On the autumn change day the caller must expect 96, not 100:** v1 stores the
   doubled hour as one row (the second value added, the first quality kept). A caller counting 100 there (v3's
   `expectedSlots`/`complete()`) would mark every metering point incomplete on that day.
 - A value with an unknown method (quality 0) counts as **not arrived** here; v3's own reader counts it as present
-  with qov 0.
+  with qov 0. Its energy is still in `value`, so a day can have `value` ≠ 0 and `quarterHours` 0 (e.g. older rows
+  without quality). A client keeps a day when `quarterHours` > 0 **or** `value` ≠ 0, and judges completeness by
+  `quarterHours` only.
 - `qov`: v3's `mergeQov` over the quarter hours that arrived: 1 (measured) unless one is 2 (replaced) or 3
   (estimated), then the largest. `qov` 1 with `quarterHours` 0 means nothing arrived: judge completeness by
   `quarterHours`, never by `qov`.
@@ -254,8 +266,10 @@ days in a compact form: per column three arrays, element `k` belongs to the loca
   loaded before the first byte; then the answer is written meter by meter (gzipped like the other routes when the
   client accepts it). The memory holds the day sums of the range, not the answer. Status 200 and the JSON can no
   longer change after the first byte: an error there (rare: a value that is not a number, a client gone) is logged
-  and the connection is dropped, so the client reads a **broken** body (an unexpected end of the transfer), never
-  a complete JSON. A client must treat a read error as a failed call.
+  (a client gone at warn) and the connection is dropped, so the client reads a **broken** body (an unexpected end
+  of the transfer). An aborted answer is never valid JSON. With gzip the gzip stream itself may still end cleanly
+  (the compressor is closed while the handler unwinds): a client must check that the JSON parses, not only that
+  gzip did, and treat a read or parse error as a failed call.
 
 ## Development
 
