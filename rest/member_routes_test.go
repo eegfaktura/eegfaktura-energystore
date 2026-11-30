@@ -23,6 +23,7 @@ const (
 // route without a class fails TestEveryRouteIsClassifiedForMembers.
 var memberClasses = map[string]memberClass{
 	"POST /eeg/v2/{ecid}/report":                   perMeterOwn,
+	"POST /eeg/v2/{ecid}/daily":                    perMeterOwn,
 	"GET /eeg/v2/{ecid}/meta":                      perMeterOwn,
 	"POST /eeg/v2/{ecid}/raw":                      perMeterOwn,
 	"POST /eeg/v2/{ecid}/billing-check":            perMeterOwn,

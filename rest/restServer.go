@@ -26,6 +26,7 @@ func NewRestServer() *mux.Router {
 	r := mux.NewRouter()
 	r.Use(logging.MuxRoute) // route template for the access line (logging.AccessLog, server.go)
 	r.HandleFunc("/eeg/v2/{ecid}/report", middleware.ProtectApp(fetchEnergyReportV2())).Methods("POST")
+	r.HandleFunc("/eeg/v2/{ecid}/daily", middleware.ProtectApp(fetchDailyValues())).Methods("POST")
 	r.HandleFunc("/eeg/v2/{ecid}/meta", middleware.ProtectApp(queryMetaData(true))).Methods("GET")
 	r.HandleFunc("/eeg/v2/{ecid}/raw", middleware.ProtectApp(fetchRawEnergyV2())).Methods("POST")
 	r.HandleFunc("/eeg/v2/{ecid}/rawdata/delete", middleware.ProtectApp(deleteRawData())).Methods("POST")

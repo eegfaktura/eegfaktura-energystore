@@ -94,7 +94,8 @@ func perMeter(cp string) map[string][2]string {
 	return map[string][2]string{
 		"report": {v2 + "/report", `{"reportInterval":{"year":2026,"segment":6,"type":"YM"},"participants":[{"participantId":"P1","meters":[{"meterId":"` +
 			cp + `","meterDir":"CONSUMPTION","from":` + fmt.Sprint(start) + `,"until":` + fmt.Sprint(end) + `}]}]}`},
-		"raw": {v2 + "/raw", fmt.Sprintf(`{"meters":["%s"],"start":%d,"end":%d}`, cp, start, end)},
+		"raw":   {v2 + "/raw", fmt.Sprintf(`{"meters":["%s"],"start":%d,"end":%d}`, cp, start, end)},
+		"daily": {v2 + "/daily", dailyBody(cp)},
 		"billing-check": {v2 + "/billing-check", fmt.Sprintf(`{"start":%d,"end":%d,"cps":[{"meteringPoint":"%s","direction":"CONSUMPTION","activeSince":%d,"inactiveSince":%d}]}`,
 			start, end, cp, start, end)},
 		"excel report": {"/eeg/" + ecId + "/excel/report/download", fmt.Sprintf(`{"start":%d,"end":%d,"communityId":"%s","cps":[{"meteringPoint":"%s","direction":"CONSUMPTION","activeSince":%d,"inactiveSince":%d}]}`,

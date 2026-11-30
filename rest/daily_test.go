@@ -1,0 +1,111 @@
+package rest_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"testing"
+
+	"at.ourproject/energystore/internal/testsupport/apitest"
+	"at.ourproject/energystore/model"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// POST /eeg/v2/{ecid}/daily (platform#289). The auth matrix (TestAuthMatrix) and the member rules
+// (perMeter, memberClasses) cover it with the other routes; here: the answer, the range and the ecId.
+
+// dailyBody asks for cp on the stored day (1 June 2026), as the other per-meter bodies, without a meter window.
+func dailyBody(cp string) string {
+	return `{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"` + cp + `"}]}`
+}
+
+// threeDays asks for cp from 31 May to 2 June 2026 without a meter window.
+func threeDays(cp string) string {
+	return `{"from":"2026-05-31","to":"2026-06-02","meters":[{"meterId":"` + cp + `"}]}`
+}
+
+func daily(t *testing.T, rec interface{ Bytes() []byte }) model.DailyReport {
+	t.Helper()
+	var r model.DailyReport
+	require.NoError(t, json.Unmarshal(rec.Bytes(), &r))
+	return r
+}
+
+func TestDailyAnswersAsReport(t *testing.T) {
+	seed(t)
+	h := apitest.Router()
+	rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/daily", Header: appHeader(), Body: threeDays(meter)})
+	require.Equal(t, 200, rec.Code, rec.Body.String())
+	got := daily(t, rec.Body)
+	require.Len(t, got.Meters, 1)
+	m := got.Meters[0]
+	assert.Equal(t, ms(day.AddDate(0, 0, -1)), m.From, "no window: the whole range")
+	assert.Equal(t, ms(day.AddDate(0, 0, 1)), m.Until)
+	require.Len(t, m.Days, 3)
+	assert.Equal(t, []string{"2026-05-31", "2026-06-01", "2026-06-02"}, []string{m.Days[0].Date, m.Days[1].Date, m.Days[2].Date})
+	assert.Equal(t, model.DailySlot{QoV: 1}, *m.Days[0].Consumption, "a day without rows")
+	assert.Equal(t, 96, m.Days[1].Consumption.QuarterHours)
+	assert.Equal(t, 1, m.Days[1].Consumption.QoV)
+	assert.Nil(t, m.Days[1].Production)
+
+	var report model.ReportResponse
+	rec = apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/report", Header: appHeader(), Body: routes()[0].body})
+	require.Equal(t, 200, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &report))
+	in := report.ParticipantReports[0].Meters[0].Report.Intermediate
+	assert.Equal(t, in.Consumption[0], m.Days[1].Consumption.Value)
+	assert.Equal(t, in.Allocation[0], m.Days[1].Allocation.Value)
+	assert.Equal(t, in.Utilization[0], m.Days[1].Utilization.Value)
+}
+
+func TestDailyRange(t *testing.T) {
+	seed(t)
+	h := apitest.Router()
+	for body, want := range map[string]int{
+		`{"from":"2026-01-01","to":"2026-12-31","meters":[]}`:                   200,
+		`{"from":"2024-01-01","to":"2024-12-31","meters":[]}`:                   200, // leap year
+		`{"from":"2026-01-01","to":"2027-01-01","meters":[]}`:                   200, // 366 days
+		`{"from":"2026-01-01","to":"2027-01-02","meters":[]}`:                   400, // 367 days
+		`{"from":"2026-06-02","to":"2026-06-01","meters":[]}`:                   400,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[]}`:                   200,
+		`{"from":"01.06.2026","to":"2026-06-01","meters":[]}`:                   400,
+		`{"from":"2026-06-01","meters":[]}`:                                     400,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"from":0}]}`:         400,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[null]}`:               400,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"AT1"}]}`:  200,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":{"meterId":"AT1"}}`:    400,
+		`{"from":"2026-06-01","to":"2026-06-01","meters":[{"meterId":"AT1"}],}`: 400,
+	} {
+		rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/daily", Header: appHeader(), Body: body})
+		assert.Equal(t, want, rec.Code, "%s: %s", body, rec.Body.String())
+	}
+}
+
+// An unknown and an invalid ecId get the answer /report gives them.
+func TestDailyEcIdAsReport(t *testing.T) {
+	seed(t)
+	h := apitest.Router()
+	for _, ec := range []string{"RC100009", "-ab"} {
+		report := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ec + "/report", Header: appHeader(), Body: routes()[0].body})
+		rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ec + "/daily", Header: appHeader(), Body: dailyBody(meter)})
+		assert.Equal(t, report.Code, rec.Code, "%s: %s", ec, rec.Body.String())
+		if rec.Code == 200 {
+			assert.Empty(t, daily(t, rec.Body).Meters[0].Days, "%s: no energy, no days", ec)
+		}
+	}
+}
+
+// A member reads its own meter only for the days it was its own; an explicit window is cut the same way.
+func TestDailyMemberWindow(t *testing.T) {
+	b := startBackendWindow(t, `"2026-06-01"`, `"2026-06-01"`)
+	h := memberRouter(t, b.URL)
+	for _, body := range []string{threeDays(meter), fmt.Sprintf(`{"from":"2026-05-31","to":"2026-06-02","meters":[{"meterId":"%s","from":%d,"until":%d}]}`,
+		meter, ms(day.AddDate(0, 0, -1)), ms(day.AddDate(0, 0, 1)))} {
+		rec := send(h, memberAuth, "POST", "/eeg/v2/"+ecId+"/daily", body)
+		require.Equal(t, 200, rec.Code, rec.Body.String())
+		m := daily(t, rec.Body).Meters[0]
+		assert.Equal(t, [2]int64{ms(day), ms(day)}, [2]int64{m.From, m.Until})
+		require.Len(t, m.Days, 1)
+		assert.Equal(t, "2026-06-01", m.Days[0].Date)
+	}
+}
