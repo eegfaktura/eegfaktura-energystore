@@ -63,7 +63,7 @@ func DailyValues(tenant, ecid string, first, last time.Time, meters []*model.Dai
 // stored.
 func dailySums(db *ebow.BowStorage, first, last time.Time) ([]*daySum, error) {
 	if daySumsEnabled() {
-		return loadDaySums(db, AllocDynamicV2, first, last)
+		return loadDaySums(db, AllocDynamicV2, first, last, decodeDaySum)
 	}
 	var sums []*daySum
 	for day := first; !day.After(last); day = day.AddDate(0, 0, 1) {

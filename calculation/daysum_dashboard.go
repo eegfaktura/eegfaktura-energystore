@@ -33,7 +33,10 @@ func queryHours(tenant, ecid string, c store.HoursConsumer, start, end time.Time
 
 	first := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.Local)
 	last := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.Local)
-	sums, err := loadDaySums(db, AllocDynamicV2, first, last)
+	sums, err := loadDaySums(db, AllocDynamicV2, first, last, func(b []byte) (*daySum, error) {
+		d, _, err := decodeDayHours(b) // row ids and hours only, not the 25 kB of the meters (VIERE size)
+		return d, err
+	})
 	if err != nil {
 		return err
 	}
@@ -83,6 +86,29 @@ func CombinedReports(tenant, ecid string, reports []string, start, end time.Time
 
 // hourSize: one hour as Consumed, Allocated, Distributed, Produced, Unused as float64, QoVConsumer, QoVProducer as int32.
 const hourSize = 5*8 + 2*4
+
+// decodeDayHours reads the start of an entry: the row ids and the hours; rest is the remainder.
+func decodeDayHours(b []byte) (d *daySum, rest []byte, err error) {
+	if len(b) < 1 || b[0] != daySumVersion {
+		return nil, nil, errDaySumFormat
+	}
+	d = &daySum{}
+	b = b[1:]
+	for _, id := range []*string{&d.firstId, &d.lastId} {
+		if len(b) < 2 {
+			return nil, nil, errDaySumFormat
+		}
+		n := int(binary.LittleEndian.Uint16(b))
+		if b = b[2:]; len(b) < n {
+			return nil, nil, errDaySumFormat
+		}
+		*id, b = string(b[:n]), b[n:]
+	}
+	if b, ok := decodeHours(b, &d.hours); ok {
+		return d, b, nil
+	}
+	return nil, nil, errDaySumFormat
+}
 
 // encodeHours appends the 24 hours to buf, little endian.
 func encodeHours(buf []byte, hours *[24]store.HourValues) []byte {

@@ -43,6 +43,9 @@ func TestDaySumEncodeDecode(t *testing.T) {
 		got, err := decodeDaySum(d.encode())
 		require.NoError(t, err)
 		assert.Equal(t, d.encode(), got.encode())
+		head, _, err := decodeDayHours(d.encode())
+		require.NoError(t, err)
+		assert.Equal(t, [3]interface{}{d.firstId, d.lastId, d.hours}, [3]interface{}{head.firstId, head.lastId, head.hours})
 		if d.firstId != "" {
 			assert.Equal(t, time.Date(2025, 10, 26, 0, 15, 0, 0, time.Local), got.first)
 		}

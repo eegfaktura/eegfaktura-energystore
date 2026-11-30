@@ -61,41 +61,31 @@ func daySumsEnabled() bool { return viper.GetBool(daySumsEnabledKey) }
 
 func daySumCheckRate() float64 { return viper.GetFloat64(daySumsCheckRateKey) }
 
-// encode: version byte, first and last row id (uint16 length each), then cons, shar, alloc, prod, dist as
-// uint32 length and float64 values, then the hours (encodeHours) and the quality (dayQuality.encode), little
-// endian.
+// encode: version byte, first and last row id (uint16 length each), the hours (encodeHours, first, so the
+// dashboard queries read only them), then cons, shar, alloc, prod, dist as uint32 length and float64 values,
+// then the quality (dayQuality.encode), little endian.
 func (d *daySum) encode() []byte {
 	buf := []byte{daySumVersion}
 	for _, id := range []string{d.firstId, d.lastId} {
 		buf = binary.LittleEndian.AppendUint16(buf, uint16(len(id)))
 		buf = append(buf, id...)
 	}
+	buf = encodeHours(buf, &d.hours)
 	for _, v := range [][]float64{d.cons, d.shar, d.alloc, d.prod, d.dist} {
 		buf = binary.LittleEndian.AppendUint32(buf, uint32(len(v)))
 		for _, f := range v {
 			buf = binary.LittleEndian.AppendUint64(buf, math.Float64bits(f))
 		}
 	}
-	return d.quality.encode(encodeHours(buf, &d.hours))
+	return d.quality.encode(buf)
 }
 
 var errDaySumFormat = errors.New("day sum: unknown format")
 
 func decodeDaySum(b []byte) (*daySum, error) {
-	if len(b) < 1 || b[0] != daySumVersion {
-		return nil, errDaySumFormat
-	}
-	d := &daySum{}
-	b = b[1:]
-	for _, id := range []*string{&d.firstId, &d.lastId} {
-		if len(b) < 2 {
-			return nil, errDaySumFormat
-		}
-		n := int(binary.LittleEndian.Uint16(b))
-		if b = b[2:]; len(b) < n {
-			return nil, errDaySumFormat
-		}
-		*id, b = string(b[:n]), b[n:]
+	d, b, err := decodeDayHours(b)
+	if err != nil {
+		return nil, err
 	}
 	for _, v := range []*[]float64{&d.cons, &d.shar, &d.alloc, &d.prod, &d.dist} {
 		if len(b) < 4 {
@@ -111,11 +101,7 @@ func decodeDaySum(b []byte) (*daySum, error) {
 		}
 		b = b[8*l:]
 	}
-	b, ok := decodeHours(b, &d.hours)
-	if ok {
-		b, ok = d.quality.decode(b)
-	}
-	if !ok || len(b) != 0 {
+	if b, ok := d.quality.decode(b); !ok || len(b) != 0 {
 		return nil, errDaySumFormat
 	}
 	if d.firstId != "" {
@@ -184,8 +170,9 @@ func lazyDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Tim
 // loadDaySums returns the day sums of first..last, one per day: stored ones read without a lock, missing
 // ones computed (and stored where possible). A day without rows is stored only before the last day with rows
 // of the period: no sums for years without data or for days not delivered yet. For daySumCheckRate of the
-// reports one stored day is checked.
-func loadDaySums(db *ebow.BowStorage, allocFunc AllocationHandlerV2, first, last time.Time) ([]*daySum, error) {
+// reports one stored day is checked. decode reads a stored sum (decodeDaySum, or decodeDayHours for the hours).
+func loadDaySums(db *ebow.BowStorage, allocFunc AllocationHandlerV2, first, last time.Time,
+	decode func([]byte) (*daySum, error)) ([]*daySum, error) {
 	stored, err := db.GetDaySums(ebow.DaySumKey(first), ebow.DaySumKey(last))
 	if err != nil {
 		return nil, err
@@ -194,7 +181,7 @@ func loadDaySums(db *ebow.BowStorage, allocFunc AllocationHandlerV2, first, last
 	var fromStore, emptyComputed []int
 	for day := first; !day.After(last); day = day.AddDate(0, 0, 1) {
 		if raw, ok := stored[ebow.DaySumKey(day)]; ok {
-			if d, err := decodeDaySum(raw); err == nil {
+			if d, err := decode(raw); err == nil {
 				fromStore = append(fromStore, len(sums))
 				sums = append(sums, d)
 				continue
@@ -289,7 +276,7 @@ func calcPeriod(db *ebow.BowStorage, reportValues *reportValues, allocFunc Alloc
 	first, last time.Time, rows func() ebow.IRange, switchIntermediate func(time.Time) int) error {
 	if first.Year() == year && len(cpMeta) > 0 && len(distinctWindowRanges(reportValues.meters)) == 0 &&
 		daySumsEnabled() {
-		sums, err := loadDaySums(db, allocFunc, first, last)
+		sums, err := loadDaySums(db, allocFunc, first, last, decodeDaySum)
 		if err != nil {
 			return err
 		}
