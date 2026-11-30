@@ -3,6 +3,7 @@ package rest
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// dailyMaxBody bounds the request body as for the billing check: 2,000 meter entries take about 200 kB.
+// dailyMaxBody bounds the request body as for the billing check: 10,000 meter entries take about 1 MB.
 const dailyMaxBody = 4 << 20
 
 // fetchDailyValues: POST /eeg/v2/{ecid}/daily, the values of every local day with quarter hours and QoV per
@@ -37,6 +38,12 @@ func fetchDailyValues() middleware.JWTHandlerFunc {
 		first, last, err := dailyRange(request.From, request.To)
 		if err != nil {
 			respondWithError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		days := int(math.Round(last.Sub(first).Hours()/24)) + 1 // a day of 23 or 25 hours counts once
+		if len(request.Meters)*days > calculation.DailyMaxMeterDays {
+			respondWithError(w, http.StatusBadRequest,
+				fmt.Sprintf("at most %d meter days (meters × days), split the request", calculation.DailyMaxMeterDays))
 			return
 		}
 		meters := make([]string, len(request.Meters))

@@ -17,13 +17,16 @@ import (
 // day values of energy_quality_daily; not its hour and quarter-hour qualities). The values are those of /report YM
 // for the day, bit for bit.
 
-// DailyMaxDays bounds a request to a year, leap day included: v3 reads at most a year per view, and the answer of
-// a year with all 1,130 metering points of the largest community is about 70 MB of JSON before compression.
+// DailyMaxDays bounds a request to a year, leap day included: v3 reads at most a year per view.
 const DailyMaxDays = 366
 
-// DailyMaxMeters bounds the meter entries of a request: more than every metering point of the largest community
-// (1,130) with a second window each.
-const DailyMaxMeters = 2000
+// DailyMaxMeters bounds the meter entries of a request: about four times the metering points of the largest
+// community (2,630 with the inactive ones, November 2026), so a point may come with a second window.
+const DailyMaxMeters = 10000
+
+// DailyMaxMeterDays bounds the answer: meter entries times days. One meter day is about 170 bytes of JSON, so
+// at most about 340 MB; the largest community over a year is about 960,000 (165 MB), over a month 25 times less.
+const DailyMaxMeterDays = 2000000
 
 // DailyValues fills the Days of meters for the local days first..last from the day sums (computed from the rows
 // with daysums.enabled off). A metering point without meta record (no energy received yet) and a community

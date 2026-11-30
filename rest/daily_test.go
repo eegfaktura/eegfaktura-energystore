@@ -120,13 +120,14 @@ func TestDailyMemberWindow(t *testing.T) {
 	}
 }
 
-// Size limits: a body over 4 MB and more than 2,000 meter entries are refused with 400.
+// Size limits: a body over 4 MB, more than 10,000 meter entries and more than 2,000,000 meter days are refused
+// with 400.
 func TestDailyLimits(t *testing.T) {
 	seed(t)
 	h := apitest.Router()
-	meters := func(n int) string {
+	metersTo := func(n int, to string) string {
 		var b strings.Builder
-		b.WriteString(`{"from":"2026-06-01","to":"2026-06-01","meters":[`)
+		b.WriteString(`{"from":"2026-01-01","to":"` + to + `","meters":[`)
 		for i := 0; i < n; i++ {
 			if i > 0 {
 				b.WriteByte(',')
@@ -140,7 +141,13 @@ func TestDailyLimits(t *testing.T) {
 	for name, c := range map[string]struct {
 		body string
 		want int
-	}{"body over 4 MB": {big, 400}, "2,001 meters": {meters(2001), 400}, "2,000 meters": {meters(2000), 200}} {
+	}{
+		"body over 4 MB": {big, 400},
+		"10,001 meters":  {metersTo(10001, "2026-01-01"), 400},
+		"10,000 meters":  {metersTo(10000, "2026-01-01"), 200},
+		// 2026-01-01..2026-12-31 is 365 days: 5,480 × 365 = 2,000,200 (the March and October days count once)
+		"2,000,200 meter days": {metersTo(5480, "2026-12-31"), 400},
+	} {
 		rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/daily", Header: appHeader(), Body: c.body})
 		assert.Equal(t, c.want, rec.Code, "%s: %s", name, truncate(rec.Body.String()))
 	}
