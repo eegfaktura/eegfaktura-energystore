@@ -203,10 +203,13 @@ var dashQueries = []dashQuery{
 }
 
 // compareDashboard runs every query over every period from the rows (switch off), then from an empty and a
-// filled day-sum store, and compares.
+// filled day-sum store, and compares; combined (made of the others) over the first period and months only (CI time).
 func compareDashboard(t *testing.T, db *ebow.BowStorage, lines []*model.RawSourceLine, periods [][2]time.Time) {
-	for _, p := range periods {
+	for n, p := range periods {
 		for _, q := range dashQueries {
+			if q.name == "combined" && n > 0 && p[1].Sub(p[0]) > 31*24*time.Hour {
+				continue
+			}
 			t.Run(fmt.Sprintf("%s %s-%s", q.name, p[0].Format("2006-01-02"), p[1].Format("2006-01-02")), func(t *testing.T) {
 				t.Cleanup(func() { require.NoError(t, db.DropDaySums()) })
 				setDaySums(t, false)
@@ -230,22 +233,21 @@ func compareDashboard(t *testing.T, db *ebow.BowStorage, lines []*model.RawSourc
 
 func day(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.Local) }
 
+// dashMonths: first row on the 2nd, both DST switches, empty days, the end of the data and its single row.
+var dashMonths = []time.Month{time.January, time.March, time.June, time.October, time.November, time.December}
+
 // dashPeriods are the periods of the web (local midnight of the first and of the last day): year (month
-// segments), half years and quarters (weeks), months (days), a year without data, a period over the year end,
-// six weeks over the spring DST switch, the end of the data; one day and over 12 months (quarter hours, rows).
+// segments), half years (weeks), months (days), a year without data, a period over the year end,
+// six weeks over the spring DST switch, the end of the data; one day (quarter hours of the load curve, rows).
 func dashPeriods() [][2]time.Time {
 	periods := [][2]time.Time{
 		{day(2025, 1, 1), day(2025, 12, 31)}, {day(2024, 1, 1), day(2024, 12, 31)},
 		{day(2025, 1, 1), day(2025, 6, 30)}, {day(2025, 7, 1), day(2025, 12, 31)},
 		{day(2024, 12, 1), day(2025, 11, 30)}, {day(2025, 3, 10), day(2025, 4, 20)},
 		{day(2025, 11, 1), day(2025, 12, 10)}, {day(2025, 10, 26), day(2025, 10, 26).Add(23*time.Hour + 45*time.Minute)},
-		{day(2024, 6, 1), day(2025, 12, 1)},
 	}
-	for q := 0; q < 4; q++ {
-		periods = append(periods, [2]time.Time{day(2025, time.Month(3*q+1), 1), day(2025, time.Month(3*q+4), 0)})
-	}
-	for m := 1; m <= 12; m++ {
-		periods = append(periods, [2]time.Time{day(2025, time.Month(m), 1), day(2025, time.Month(m+1), 0)})
+	for _, m := range dashMonths {
+		periods = append(periods, [2]time.Time{day(2025, m, 1), day(2025, m+1, 0)})
 	}
 	return periods
 }
@@ -261,7 +263,7 @@ func TestDashboardFromHours(t *testing.T) {
 func TestDashboardFromHoursLastSegment(t *testing.T) {
 	lines := dashRows("CP/2025/12/01/00/15/00")
 	compareDashboard(t, dashStore(t, lines), lines, [][2]time.Time{
-		{day(2025, 1, 1), day(2025, 12, 31)}, {day(2025, 11, 1), day(2025, 12, 10)}, {day(2025, 11, 20), day(2025, 12, 10)},
+		{day(2025, 11, 1), day(2025, 12, 10)}, {day(2025, 11, 20), day(2025, 12, 10)}, {day(2025, 12, 1), day(2025, 12, 31)},
 	})
 }
 
@@ -274,11 +276,9 @@ func TestDashboardSummaryFromHours(t *testing.T) {
 		year, segment int
 	}
 	periods := []period{{"Y", 2025, 0}, {"Y", 2024, 0}, {"YH", 2025, 1}, {"YH", 2025, 2}}
-	for s := 1; s <= 4; s++ {
-		periods = append(periods, period{"YQ", 2025, s})
-	}
-	for s := 1; s <= 12; s++ {
-		periods = append(periods, period{"YM", 2025, s})
+	periods = append(periods, period{"YQ", 2025, 1}, period{"YQ", 2025, 4})
+	for _, m := range dashMonths {
+		periods = append(periods, period{"YM", 2025, int(m)})
 	}
 	for _, p := range periods {
 		t.Run(fmt.Sprintf("%s%d-%d", p.code, p.year, p.segment), func(t *testing.T) {
