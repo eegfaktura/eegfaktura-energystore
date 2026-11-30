@@ -233,6 +233,14 @@ func TestVlogGCSkipsWhenPoolOpensOtherDir(t *testing.T) {
 // Mehrfach vergebene ecId: der Lauf legt nie selbst einen Pool-Eintrag an.
 func TestVlogGCSharedEcIdNeverPinsPool(t *testing.T) {
 	base := vlogGCTestBase(t)
+	// own pool: the OpenStorage at the end leaves an entry, and the next run (-count>1) found it at the start
+	// (energystore 261130-mm2)
+	prev := connectionPool
+	connectionPool = NewPool(20)
+	t.Cleanup(func() {
+		connectionPool.Close()
+		connectionPool = prev
+	})
 	ecId := "ECIDVLOGGC0005"
 	for _, tenant := range []string{"tegccccc", "tegcdddd"} {
 		st, err := OpenStorageTest(tenant, ecId, base)
