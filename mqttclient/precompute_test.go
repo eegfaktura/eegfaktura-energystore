@@ -101,7 +101,7 @@ func TestIdleClosePrecomputesDaySums(t *testing.T) {
 		d.Submit(m)
 	}
 	awaitAcks(t, msgs)
-	d.closeIdle(time.Now().Add(2 * time.Hour))
+	closeIdleAfterLanes(t, d, ackTenant)
 	awaitClosed(t, d)
 
 	db, err := ebow.OpenStorage(ackTenant, ackEcId)
@@ -119,6 +119,7 @@ func TestIdleClosePrecomputesDaySums(t *testing.T) {
 func TestCapCloseAndShutdownDoNotPrecompute(t *testing.T) {
 	rec := &precomputeRecorder{}
 	d := precomputeDispatcher(1, func(tenant string) Executor { return &precomputingExecutor{tenant: tenant, rec: rec} })
+	t.Cleanup(d.Close) // after a failed wait; Close may run twice
 	a, b := laneMsg("TE100001", 0), laneMsg("TE100002", 0)
 	d.Submit(a)
 	awaitAcks(t, []*testsupport.Message{a})
@@ -141,7 +142,7 @@ func TestPrecomputePanicKeepsDispatcher(t *testing.T) {
 	first := laneMsg("TE100001", 0)
 	d.Submit(first)
 	awaitAcks(t, []*testsupport.Message{first})
-	d.closeIdle(time.Now().Add(2 * time.Hour))
+	closeIdleAfterLanes(t, d, "TE100001")
 	awaitClosed(t, d)
 
 	precomputed, closed := rec.snapshot()
@@ -160,10 +161,11 @@ func TestShutdownStopsPrecompute(t *testing.T) {
 	d := precomputeDispatcher(32, func(tenant string) Executor {
 		return &precomputingExecutor{tenant: tenant, rec: rec, entered: entered}
 	})
+	t.Cleanup(d.Close) // after a failed wait; Close may run twice
 	m := laneMsg("TE100001", 0)
 	d.Submit(m)
 	awaitAcks(t, []*testsupport.Message{m})
-	d.closeIdle(time.Now().Add(2 * time.Hour))
+	closeIdleAfterLanes(t, d, "TE100001")
 	select {
 	case <-entered:
 	case <-time.After(30 * time.Second):

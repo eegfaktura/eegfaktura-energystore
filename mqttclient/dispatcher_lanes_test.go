@@ -126,6 +126,23 @@ func awaitAcks(t *testing.T, msgs []*testsupport.Message) {
 	}, 30*time.Second, 5*time.Millisecond)
 }
 
+// closeIdleAfterLanes runs closeIdle as if every executor were idle for 2 hours, once the lanes are done with
+// the tenants: a message is acked before its lane resets busy, and closeIdle skips a busy tenant.
+func closeIdleAfterLanes(t *testing.T, d *TopicDispatcher, tenants ...string) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		for _, tenant := range tenants {
+			if tq := d.tenants[tenant]; tq == nil || tq.executor == nil || tq.busy {
+				return false
+			}
+		}
+		return true
+	}, 30*time.Second, time.Millisecond)
+	d.closeIdle(time.Now().Add(2 * time.Hour))
+}
+
 // Tenant A has 1,000 queued messages; a message of tenant B waits for at most one batch of A, even with one
 // lane.
 func TestDispatcherFairness(t *testing.T) {
