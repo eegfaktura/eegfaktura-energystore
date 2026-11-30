@@ -204,35 +204,41 @@ name them).
 
 - `from`, `to`: local days, both included, at most 366 days; otherwise 400.
 - Size limits: a request body over 4 MB, more than 10,000 entries in `meters`, or more than 2,000,000 meter days
-  (entries in `meters` × days from `from` to `to`) is refused with 400. The largest community (2,630 metering
-  points) fits over a whole year; split larger requests, e.g. by month.
+  (entries in `meters` × days from `from` to `to`, a bound on the CPU time) is refused with 400. The largest
+  community (2,630 metering points) fits over a whole year; split larger requests, e.g. by month.
 - `meters[].from`, `until`: the day window as in a `/report` request (epoch ms, the local day counts, both
   included); missing or 0: the whole range. A metering point may be named more than once with different windows.
   A window of instants `[from, to)` (v3) maps to `from` and `until` = `to` minus one day.
 - The default `until` is the last day of the range: like every `until` day, it is left out when its first row is not
   at 00:00 (known error 261130-mm1, see below). A caller that needs that day asks for one day more.
 
-The answer is the request with `days` filled per meter (`[]` for a metering point or community without energy):
+The answer has one entry per entry of `meters`, in their order, with the window used (`from`, `until`) and the
+days in a compact form: per column three arrays, element `k` belongs to the local day `firstDate` + `k` days.
 
 ```json
 {"from": "2026-03-29", "to": "2026-03-30",
  "meters": [{"meterId": "AT0030000000000000000000000000001", "from": 1774738800000, "until": 1774821600000,
-   "days": [{"date": "2026-03-29",
-             "consumption": {"value": 12.345678, "quarterHours": 92, "qov": 1},
-             "allocation":  {"value": 3.2, "quarterHours": 92, "qov": 2},
-             "utilization": {"value": 2.9, "quarterHours": 76, "qov": 1}}, …]},
+   "firstDate": "2026-03-29",
+   "columns": {"consumption": {"value": [12.345678, 10.5], "quarterHours": [92, 96], "qov": [1, 1]},
+               "allocation":  {"value": [3.2, 0], "quarterHours": [92, 96], "qov": [2, 1]},
+               "utilization": {"value": [2.9, 0], "quarterHours": [76, 96], "qov": [1, 1]}}},
    {"meterId": "AT0030000000000000000000000000002", "from": 1774738800000, "until": 1774821600000,
-   "days": [{"date": "2026-03-29",
-             "production": {"value": 40.5, "quarterHours": 92, "qov": 1},
-             "allocation": {"value": 11.25, "quarterHours": 92, "qov": 3}}, …]}]}
+   "firstDate": "2026-03-29",
+   "columns": {"production": {"value": [40.5, 38], "quarterHours": [92, 96], "qov": [1, 1]},
+               "allocation": {"value": [11.25, 9], "quarterHours": [92, 96], "qov": [3, 1]}}},
+   {"meterId": "AT0030000000000000000000000000003", "from": 1774738800000, "until": 1774821600000,
+   "firstDate": null, "columns": {}}]}
 ```
 
 - Columns as the intermediate values of `/report`: a consumer has `consumption` (v3 `CONSUMED`), `allocation`
   (`SHARED`) and `utilization` (`COVERED`), a producer `production` (`PRODUCED`) and `allocation` (`SURPLUS`).
-- `value` (kWh) is the value `/report` with `YM` gives for the day, bit for bit, and only for the days its check of
-  `from`/`until` counts: the `until` day only with its 00:00 row (or on the 1st of a month), as in `/report` (known
-  error energystore 261130-mm1; a fix changes both endpoints together). Days that `/report` does not count are left
-  out; a day without rows is listed with 0.
+  All arrays of a meter have the same length.
+- The days are the days `/report` with `YM` counts in the window: consecutive from `firstDate`, from the first day
+  of the window (or `from`) on; the `until` day only with its 00:00 row (or on the 1st of a month), as in `/report`
+  (known error energystore 261130-mm1; a fix changes both endpoints together). A day without rows is listed with
+  0. Without such days `firstDate` is `null` and the arrays are empty (`[]`); a metering point or community without
+  energy (no meta record, direction unknown) has `"columns": {}`.
+- `value` (kWh) is the value `/report` with `YM` gives for the day, bit for bit.
 - `quarterHours`: the quarter hours of the column with quality 1, 2 or 3 in the rows: at most 92 on the spring
   change day, 96 on other days. **On the autumn change day the caller must expect 96, not 100:** v1 stores the
   doubled hour as one row (the second value added, the first quality kept). A caller counting 100 there (v3's
@@ -244,6 +250,12 @@ The answer is the request with `days` filled per meter (`[]` for a metering poin
   `quarterHours`, never by `qov`.
 - From the day sums (`daysums.enabled`), with the switch off computed from the rows; same answer. After the deploy
   of format 3 every stored sum is computed once more, so the first calls per community take as long as today.
+- **Streamed:** every check (body, sizes, dates, meter ids, tenant and member rules) runs and the day sums are
+  loaded before the first byte; then the answer is written meter by meter (gzipped like the other routes when the
+  client accepts it). The memory holds the day sums of the range, not the answer. Status 200 and the JSON can no
+  longer change after the first byte: an error there (rare: a value that is not a number, a client gone) is logged
+  and the connection is dropped, so the client reads a **broken** body (an unexpected end of the transfer), never
+  a complete JSON. A client must treat a read error as a failed call.
 
 ## Development
 

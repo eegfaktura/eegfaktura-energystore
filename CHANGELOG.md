@@ -64,8 +64,18 @@ this changelog highlights the changes relevant for overview and operations.
   monthly `/report` calls and the zero-day `/raw` check of `DailySums.kt` and the day values (`slots`, `qov`) of
   `energy_quality_daily`, not the table, listener and recorder (v3's quality screens need hour and quarter-hour
   qualities). energystore-v2 has no `/daily`. Request and answer in the README. No existing endpoint changes.
+  - **Compact answer, streamed:** per meter entry `firstDate` and per column three arrays (`value`,
+    `quarterHours`, `qov`), element `k` for the local day `firstDate` + `k`; `firstDate` null and empty arrays
+    without days, `"columns": {}` for a metering point without energy. The answer is written meter by meter after
+    every check has passed and the day sums are loaded; an error after the first byte is logged and drops the
+    connection, so the client reads a broken body, never a complete JSON. Gzip as on the other routes. Measured
+    with 2,500 metering points (2,000 consumers, 500 producers) over a year of stored day sums, against the first
+    form (an object per day and column, built in memory): JSON 174 MB → 41 MB, peak heap 731 MB → 144 MB (44 MB
+    before the call; what stays is the day sums of the range), allocated 957 MB → 271 MB, 2.6 million → 0.26
+    million allocations, 1.3 s → 0.6 s. Charly's testbench measured the first form at about 1 GB per call for a
+    year of 2,500 metering points and 5.7 GB for 8 parallel calls (review #128).
   - **Limits:** at most 366 days, a request body of at most 4 MB, at most 10,000 meter entries and at most
-    2,000,000 meter days (entries × days, bounds the answer); beyond, 400.
+    2,000,000 meter days (entries × days, bounds the CPU time; about 90 MB of JSON); beyond, 400.
   - **Differences to v3's own reader:** a value with an unknown method (quality 0) counts as not arrived (v3:
     present with qov 0); on the autumn change day at most **96** quarter hours (v1 stores the doubled hour as one
     row), so the caller must expect 96 there, not 100; `qov` 1 with `quarterHours` 0 means nothing arrived.
