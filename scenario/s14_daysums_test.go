@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -163,9 +164,12 @@ func TestS14_DaySumsDropTool(t *testing.T) {
 	assert.Equal(t, before, juneReport(t, true))
 }
 
-// --all drops the sums of every community under --dir (rollback before an older version).
+// --all drops the sums of every community under --dir (rollback before an older version); a directory without
+// a store is skipped, not turned into an empty store.
 func TestS14_DaySumsDropToolAll(t *testing.T) {
 	dir, _ := withDaySums(t)
+	noStore := filepath.Join(dir, "te100003", "RC100003")
+	require.NoError(t, os.MkdirAll(noStore, 0o700))
 	other, err := ebow.OpenStorage("TE100002", "RC100002")
 	require.NoError(t, err)
 	require.NoError(t, other.PutDaySum("DAY/2026/06/01", []byte{1}))
@@ -178,13 +182,23 @@ func TestS14_DaySumsDropToolAll(t *testing.T) {
 	defer other.Close()
 	_, err = other.GetDaySum("DAY/2026/06/01")
 	assert.ErrorIs(t, err, ebow.ErrNotFound)
+	entries, err := os.ReadDir(noStore)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "the directory without a store stays untouched")
 }
 
-// A mistyped community is refused; the tool does not create an empty store for it.
+// A mistyped community, or a directory without a store, is refused; the tool does not create a store for it.
 func TestS14_DaySumsDropToolUnknownStore(t *testing.T) {
 	dir, _ := withDaySums(t)
 	assert.Error(t, execTool(t, "daysums-drop", "--tenant", tenant, "--dir", dir, "--ecId", "RC999999"))
 	assert.NoDirExists(t, filepath.Join(dir, strings.ToLower(tenant), "RC999999"))
+
+	empty := filepath.Join(dir, strings.ToLower(tenant), "RC999998")
+	require.NoError(t, os.MkdirAll(empty, 0o700))
+	assert.Error(t, execTool(t, "daysums-drop", "--tenant", tenant, "--dir", dir, "--ecId", "RC999998"))
+	entries, err := os.ReadDir(empty)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
 	assert.Equal(t, 2, daySumCount(t))
 }
 

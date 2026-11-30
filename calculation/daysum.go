@@ -286,8 +286,8 @@ func daySumScope(sums []*daySum, metaInfo *model.CounterPointMetaInfo, startDay 
 func calcPeriod(db *ebow.BowStorage, reportValues *reportValues, allocFunc AllocationHandlerV2,
 	cpMeta map[string]*model.CounterPointMeta, metaInfo *model.CounterPointMetaInfo, rowPrefix string, year int,
 	first, last time.Time, rows func() ebow.IRange, switchIntermediate func(time.Time) int) error {
-	if rowPrefix == daySumRowPrefix && first.Year() == year && len(cpMeta) > 0 &&
-		len(distinctWindowRanges(reportValues.meters)) == 0 && daySumsEnabled() {
+	if first.Year() == year && len(cpMeta) > 0 && len(distinctWindowRanges(reportValues.meters)) == 0 &&
+		daySumsEnabled() {
 		sums, err := loadDaySums(db, allocFunc, first, last)
 		if err != nil {
 			return err
