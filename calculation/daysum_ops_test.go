@@ -153,3 +153,15 @@ func TestDaySumsOnlyForValidPeriods(t *testing.T) {
 	periodReport(t, empty, 'M', 2025, 5, mayRequest())
 	assert.Zero(t, storedDaySums(t, empty))
 }
+
+// A report stores no empty sums after the last day with rows of its period: none for years without data.
+func TestDaySumsNoEmptySumsWithoutData(t *testing.T) {
+	db := rowStore(t, yearRows(), yearMeta()...)
+	for _, year := range []int{1900, 2024, 5000, 50000} {
+		setDaySums(t, false)
+		want := periodReport(t, db, 'Y', year, 0, mayRequest())
+		setDaySums(t, true)
+		assert.Equal(t, want, periodReport(t, db, 'Y', year, 0, mayRequest()), "year %d", year)
+		assert.Zero(t, storedDaySums(t, db), "year %d", year)
+	}
+}

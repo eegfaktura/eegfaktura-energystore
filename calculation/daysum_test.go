@@ -18,11 +18,16 @@ import (
 // Acceptance criteria 1 and 2 of the concept "Tagessummen im energystore (v1)": the report from day sums is
 // byte for byte the report from the rows.
 
-// setDaySums turns the day sums on or off until the test ends.
+// setDaySums turns the day sums on or off until the test ends, without the random check (it would repair a
+// wrong sum now and then and hide the fault).
 func setDaySums(t *testing.T, on bool) {
 	t.Helper()
 	viper.Set(daySumsEnabledKey, on)
-	t.Cleanup(func() { viper.Set(daySumsEnabledKey, nil) })
+	viper.Set(daySumsCheckRateKey, 0)
+	t.Cleanup(func() {
+		viper.Set(daySumsEnabledKey, nil)
+		viper.Set(daySumsCheckRateKey, nil)
+	})
 }
 
 // rowStore opens a store under t.TempDir() with the meta record of cps and the lines.
@@ -94,7 +99,7 @@ func TestDaySumsGolden(t *testing.T) {
 
 	setDaySums(t, true)
 	require.Equal(t, string(wantJSON), periodReport(t, db, 'M', 2024, 1, withoutWindows(reportRequest(8, 3))), "empty store")
-	require.Equal(t, 31, storedDaySums(t, db))
+	require.Equal(t, 4, storedDaySums(t, db), "1-4 Jan; the days after the last row are not stored")
 	require.Equal(t, string(wantJSON), periodReport(t, db, 'M', 2024, 1, withoutWindows(reportRequest(8, 3))), "filled store")
 }
 
@@ -181,8 +186,34 @@ func TestDaySumsBitIdentical(t *testing.T) {
 
 			setDaySums(t, true)
 			require.Equal(t, want, periodReport(t, db, p.code, p.year, p.segment, yearRequest()), "empty store")
-			require.NotZero(t, storedDaySums(t, db))
+			require.Equal(t, wantStored(p.code, p.year, p.segment), storedDaySums(t, db))
 			require.Equal(t, want, periodReport(t, db, p.code, p.year, p.segment, yearRequest()), "filled store")
 		})
 	}
+}
+
+// wantStored is the number of day sums a report of the period stores on yearRows: every day up to the last day
+// with rows of the period (30 Nov 2025), empty days before it included.
+func wantStored(code byte, year, segment int) int {
+	if year != 2025 {
+		return 0
+	}
+	first, months := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local), 12
+	switch code {
+	case 'H':
+		first, months = first.AddDate(0, 6*(segment-1), 0), 6
+	case 'Q':
+		first, months = first.AddDate(0, 3*(segment-1), 0), 3
+	case 'M':
+		first, months = first.AddDate(0, segment-1, 0), 1
+	}
+	last := first.AddDate(0, months, -1)
+	if lastRow := time.Date(2025, 11, 30, 0, 0, 0, 0, time.Local); last.After(lastRow) {
+		last = lastRow
+	}
+	n := 0
+	for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
+		n++
+	}
+	return n
 }

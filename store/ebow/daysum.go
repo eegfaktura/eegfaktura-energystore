@@ -116,7 +116,7 @@ func (b *BowStorage) discardDaySums(lines []*model.RawSourceLine) error {
 
 func (b *BowStorage) deleteDaySums(keys []string) error {
 	bucket, ok := b.db.bucket(daySumBucket)
-	if !ok || len(keys) == 0 || b.db.readOnly {
+	if !ok || len(keys) == 0 {
 		return nil
 	}
 	return b.db.db.Update(func(txn *badger.Txn) error {

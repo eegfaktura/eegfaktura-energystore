@@ -17,6 +17,7 @@ import (
 
 type AllocationHandlerV2 func(*model.Matrix, *model.Matrix) (*model.Matrix, *model.Matrix, *model.Matrix)
 
+// AllocDynamicV2: a change here changes the stored day sums, bump daySumVersion (daysum.go).
 func AllocDynamicV2(consumerMatrix, producerMatrix *model.Matrix) (*model.Matrix, *model.Matrix, *model.Matrix) {
 
 	// set identity matrix to filter allocated value
@@ -62,6 +63,7 @@ func newCalcResult(metaInfo *model.CounterPointMetaInfo) *calcResults {
 	}
 }
 
+// appendResults: a change here changes the stored day sums, bump daySumVersion (daysum.go).
 func appendResults(line *model.RawSourceLine, allocFunc AllocationHandlerV2, results *calcResults) error {
 
 	consumerMatrix, producerMatrix := utils.ConvertLineToMatrix(line)
@@ -220,7 +222,7 @@ func CalculateMonthlyPeriodV2(db *ebow.BowStorage, report *model.ReportResponse,
 
 	startDate := time.Date(year, time.Month(segment), 1, 0, 0, 0, 0, time.Local)
 	rows := func() ebow.IRange { return db.GetLinePrefix(fmt.Sprintf("%s/%d/%.2d/", rowPrefix, year, segment)) }
-	return calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, year, startDate, startDate.AddDate(0, 1, -1), rows, func(currentDate time.Time) int {
+	return calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, year, startDate, startDate.AddDate(0, 1, -1), rows, func(currentDate time.Time) int {
 		return currentDate.Day()
 	})
 }
@@ -244,7 +246,7 @@ func CalculateBiAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse
 	startDate := time.Date(year, time.Month(((segment-1)*6)+1), 1, 0, 0, 0, 0, time.Local)
 	_, startWeek := startDate.ISOWeek()
 
-	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, year, startDate, startDate.AddDate(0, 6, -1), rows, func(currentDate time.Time) int {
+	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, year, startDate, startDate.AddDate(0, 6, -1), rows, func(currentDate time.Time) int {
 		_, week := currentDate.ISOWeek()
 		a := week - startWeek
 		b := 53
@@ -272,7 +274,7 @@ func CalculateQuarterlyPeriodV2(db *ebow.BowStorage, report *model.ReportRespons
 	startDate := time.Date(year, time.Month(((segment-1)*3)+1), 1, 0, 0, 0, 0, time.Local)
 	_, startWeek := startDate.ISOWeek()
 
-	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, year, startDate, startDate.AddDate(0, 3, -1), rows, func(currentDate time.Time) int {
+	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, year, startDate, startDate.AddDate(0, 3, -1), rows, func(currentDate time.Time) int {
 		_, week := currentDate.ISOWeek()
 		a := week - startWeek
 		b := 52
@@ -295,7 +297,7 @@ func CalculateAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, 
 	startDate := time.Date(year, time.Month(1), 1, 0, 0, 0, 0, time.Local)
 	startMonth := startDate.Month()
 
-	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, year, startDate, startDate.AddDate(1, 0, -1), rows, func(currentDate time.Time) int {
+	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, year, startDate, startDate.AddDate(1, 0, -1), rows, func(currentDate time.Time) int {
 		month := currentDate.Month()
 		a := int(month - startMonth)
 		b := 12
@@ -450,7 +452,8 @@ func appendEnergyToParticipantMeter(
 	lineTime time.Time,
 	appendIntermediate func(*model.MeterReport, []float64, model.MeterDirection)) error {
 
-	// round once per day, not once per meter (rounding is in place and idempotent)
+	// round once per day, not once per meter (rounding is in place and idempotent); a change here changes
+	// the stored day sums, bump daySumVersion (daysum.go)
 	dailyReport.rCons.RoundToFixed(6)
 	dailyReport.rShar.RoundToFixed(6)
 	dailyReport.rAlloc.RoundToFixed(6)

@@ -26,8 +26,18 @@ import (
 const (
 	daySumsEnabledKey   = "daysums.enabled"
 	daySumsCheckRateKey = "daysums.checkRate"
-	daySumVersion       = 1
+	// daySumVersion: bump it on every change to the per-day calculation (appendResults, AllocDynamicV2, the
+	// 6-digit rounding of appendEnergyToParticipantMeter) or to the encoding. A stored sum of another version
+	// is computed again and overwritten; without the bump the report would read the old values.
+	daySumVersion = 1
+	// daySumRowPrefix: day sums are sums of the CP rows, the rows SetLinesRaw drops them for.
+	daySumRowPrefix = "CP"
 )
+
+func init() {
+	viper.SetDefault(daySumsEnabledKey, true)
+	viper.SetDefault(daySumsCheckRateKey, 0.01)
+}
 
 // pickSample chooses the day the check computes again; tests replace it.
 var pickSample = rand.Intn
@@ -41,16 +51,9 @@ type daySum struct {
 	cons, shar, alloc, prod, dist []float64
 }
 
-func daySumsEnabled() bool {
-	return !viper.IsSet(daySumsEnabledKey) || viper.GetBool(daySumsEnabledKey)
-}
+func daySumsEnabled() bool { return viper.GetBool(daySumsEnabledKey) }
 
-func daySumCheckRate() float64 {
-	if !viper.IsSet(daySumsCheckRateKey) {
-		return 0.01
-	}
-	return viper.GetFloat64(daySumsCheckRateKey)
-}
+func daySumCheckRate() float64 { return viper.GetFloat64(daySumsCheckRateKey) }
 
 // encode: version byte, first row id (uint16 length), then cons, shar, alloc, prod, dist as uint32 length and
 // float64 values, little endian.
@@ -98,7 +101,7 @@ func decodeDaySum(b []byte) (*daySum, error) {
 	}
 	if d.firstId != "" {
 		var err error
-		if d.first, err = utils.ConvertRowIdToTime("CP", d.firstId); err != nil {
+		if d.first, err = utils.ConvertRowIdToTime(daySumRowPrefix, d.firstId); err != nil {
 			return nil, errDaySumFormat
 		}
 	}
@@ -115,14 +118,14 @@ func (d *daySum) results() *calcResults {
 // computeDaySum runs the loop of calcDailyScope over the rows of one day. The matrices grow with the rows
 // (no meta sizing), so the sum depends on the rows only; a metering point added later reads 0 in it.
 func computeDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time) (*daySum, error) {
-	iter := db.GetLinePrefix(fmt.Sprintf("CP/%.4d/%.2d/%.2d/", day.Year(), day.Month(), day.Day()))
+	iter := db.GetLinePrefix(fmt.Sprintf("%s/%.4d/%.2d/%.2d/", daySumRowPrefix, day.Year(), day.Month(), day.Day()))
 	defer iter.Close()
 	d := &daySum{}
 	results := newCalcResult(&model.CounterPointMetaInfo{})
 	var _line model.RawSourceLine
 	for iter.Next(&_line) {
 		line := _line.Copy(0)
-		ts, err := utils.ConvertRowIdToTime("CP", line.Id)
+		ts, err := utils.ConvertRowIdToTime(daySumRowPrefix, line.Id)
 		if err != nil {
 			continue
 		}
@@ -146,8 +149,8 @@ func computeDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.
 
 // lazyDaySum computes a day without a stored sum and stores it, under TryLockWrites: a writer cannot change
 // the rows between reading and storing. With the lock taken the report computes the day, stores nothing and
-// does not wait.
-func lazyDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time) (*daySum, error) {
+// does not wait. A day without rows is stored only with storeEmpty.
+func lazyDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time, storeEmpty bool) (*daySum, error) {
 	unlock, ok := db.TryLockWrites()
 	if !ok {
 		return computeDaySum(db, allocFunc, day)
@@ -163,6 +166,9 @@ func lazyDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Tim
 	if err != nil {
 		return nil, err
 	}
+	if d.firstId == "" && !storeEmpty {
+		return d, nil
+	}
 	if err := db.PutDaySum(key, d.encode()); err != nil {
 		glog.Warningf("day sum %s not stored tenant=%s ecId=%s: %v", key, db.GetTenant(), db.GetEcId(), err)
 	}
@@ -170,14 +176,16 @@ func lazyDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Tim
 }
 
 // loadDaySums returns the day sums of first..last, one per day: stored ones read without a lock, missing
-// ones computed (and stored where possible). For daySumCheckRate of the reports one stored day is checked.
+// ones computed (and stored where possible). A day without rows is stored only before the last day with rows
+// of the period: no sums for years without data or for days not delivered yet. For daySumCheckRate of the
+// reports one stored day is checked.
 func loadDaySums(db *ebow.BowStorage, allocFunc AllocationHandlerV2, first, last time.Time) ([]*daySum, error) {
 	stored, err := db.GetDaySums(ebow.DaySumKey(first), ebow.DaySumKey(last))
 	if err != nil {
 		return nil, err
 	}
 	var sums []*daySum
-	var fromStore []int
+	var fromStore, emptyComputed []int
 	for day := first; !day.After(last); day = day.AddDate(0, 0, 1) {
 		if raw, ok := stored[ebow.DaySumKey(day)]; ok {
 			if d, err := decodeDaySum(raw); err == nil {
@@ -186,11 +194,29 @@ func loadDaySums(db *ebow.BowStorage, allocFunc AllocationHandlerV2, first, last
 				continue
 			}
 		}
-		d, err := lazyDaySum(db, allocFunc, day)
+		d, err := lazyDaySum(db, allocFunc, day, false)
 		if err != nil {
 			return nil, err
 		}
+		if d.firstId == "" {
+			emptyComputed = append(emptyComputed, len(sums))
+		}
 		sums = append(sums, d)
+	}
+	lastWithRows := -1
+	for i, d := range sums {
+		if d.firstId != "" {
+			lastWithRows = i
+		}
+	}
+	for _, i := range emptyComputed {
+		if i > lastWithRows {
+			break
+		}
+		// computed again under the lock: rows written since the first pass must not be stored as empty
+		if _, err := lazyDaySum(db, allocFunc, first.AddDate(0, 0, i), true); err != nil {
+			return nil, err
+		}
 	}
 	if len(fromStore) > 0 && rand.Float64() < daySumCheckRate() {
 		i := fromStore[pickSample(len(fromStore))]
@@ -215,7 +241,11 @@ func checkDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Ti
 		return nil
 	}
 	fresh, err := computeDaySum(db, allocFunc, day)
-	if err != nil || bytes.Equal(raw, fresh.encode()) {
+	if err != nil {
+		glog.Warningf("day sum not checked tenant=%s ecId=%s day=%s: %v", db.GetTenant(), db.GetEcId(), key, err)
+		return nil
+	}
+	if bytes.Equal(raw, fresh.encode()) {
 		return nil
 	}
 	glog.Errorf("day sum differs from its rows, discarded tenant=%s ecId=%s day=%s", db.GetTenant(), db.GetEcId(), key)
@@ -249,9 +279,10 @@ func daySumScope(sums []*daySum, metaInfo *model.CounterPointMetaInfo, startDay 
 // calcPeriod runs the report of one period, first..last, from the day sums or, with time windows (ZVT), the
 // switch off, a segment outside the year or no meta record (no data ever imported), from the rows as before.
 func calcPeriod(db *ebow.BowStorage, reportValues *reportValues, allocFunc AllocationHandlerV2,
-	cpMeta map[string]*model.CounterPointMeta, metaInfo *model.CounterPointMetaInfo, year int, first, last time.Time,
-	rows func() ebow.IRange, switchIntermediate func(time.Time) int) error {
-	if first.Year() == year && len(cpMeta) > 0 && !hasTimeWindows(reportValues.meters) && daySumsEnabled() {
+	cpMeta map[string]*model.CounterPointMeta, metaInfo *model.CounterPointMetaInfo, rowPrefix string, year int,
+	first, last time.Time, rows func() ebow.IRange, switchIntermediate func(time.Time) int) error {
+	if rowPrefix == daySumRowPrefix && first.Year() == year && len(cpMeta) > 0 &&
+		len(distinctWindowRanges(reportValues.meters)) == 0 && daySumsEnabled() {
 		sums, err := loadDaySums(db, allocFunc, first, last)
 		if err != nil {
 			return err
@@ -262,16 +293,5 @@ func calcPeriod(db *ebow.BowStorage, reportValues *reportValues, allocFunc Alloc
 	}
 	iter := rows()
 	defer iter.Close()
-	return calcParticipantReport(iter, reportValues, allocFunc, cpMeta, metaInfo, "CP", first, switchIntermediate)
-}
-
-func hasTimeWindows(meters map[string][]*model.MeterReport) bool {
-	for _, reports := range meters {
-		for _, r := range reports {
-			if len(r.TimeWindows) > 0 {
-				return true
-			}
-		}
-	}
-	return false
+	return calcParticipantReport(iter, reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, first, switchIntermediate)
 }
