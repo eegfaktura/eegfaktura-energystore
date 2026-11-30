@@ -264,3 +264,11 @@ func TestDailyValuesUntilWithoutMidnightRow(t *testing.T) {
 	assert.Equal(t, in.Consumption[0], meters[1].Days[0].Consumption.Value)
 	assert.Equal(t, 0.0, at(in.Consumption, 1), "/report does not count 2 Sep either")
 }
+
+// No metering point: no store work, nothing computed or stored.
+func TestDailyValuesWithoutMeters(t *testing.T) {
+	db := dashStore(t, dashRows("CP/2025/01/03/00/00/00"))
+	setDaySums(t, true)
+	require.NoError(t, DailyValues(dashTenant, dashEcId, dayOf(2025, 1, 1), dayOf(2025, 1, 31), nil))
+	assert.Zero(t, storedDaySums(t, db))
+}

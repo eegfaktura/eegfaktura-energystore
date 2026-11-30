@@ -392,9 +392,7 @@ func appendBucketsToParticipantMeter(
 			if len(p.TimeWindows) == 0 {
 				continue
 			}
-			from := utils.TruncateToDay(time.UnixMilli(p.From))
-			until := utils.TruncateToDay(time.UnixMilli(p.Until))
-			if !(from.Unix() <= lineTime.Unix() && lineTime.Unix() <= until.Unix()) {
+			if !newDayWindow(p.From, p.Until).counts(lineTime) {
 				continue
 			}
 			sums, ok := bucketSums[p]
@@ -445,6 +443,18 @@ func buildBuckets(r *model.MeterReport, cpMeta map[string]*model.CounterPointMet
 	r.Report.Buckets = append([]model.Bucket{{Key: "BASE", KWh: base}}, buckets...)
 }
 
+// dayWindow is the From/Until check of the report: a day counts when the time it is handed to the day callback
+// with (midnight on the first day of the period, else the time of its first row) lies within the local days of
+// From and Until. So the Until day counts only with its 00:00 row: known error energystore 261130-mm1; /daily
+// (daily.go) applies the same check.
+type dayWindow struct{ from, until int64 }
+
+func newDayWindow(from, until int64) dayWindow {
+	return dayWindow{utils.TruncateToDay(time.UnixMilli(from)).Unix(), utils.TruncateToDay(time.UnixMilli(until)).Unix()}
+}
+
+func (w dayWindow) counts(at time.Time) bool { return w.from <= at.Unix() && at.Unix() <= w.until }
+
 func appendEnergyToParticipantMeter(
 	dailyReport *calcResults,
 	reportValues *reportValues,
@@ -462,9 +472,7 @@ func appendEnergyToParticipantMeter(
 		meterReports := reportValues.meters[meterId]
 		if meta, ok := cpMeta[meterId]; ok {
 			for _, p := range meterReports {
-				from := utils.TruncateToDay(time.UnixMilli(p.From))
-				until := utils.TruncateToDay(time.UnixMilli(p.Until))
-				if from.Unix() <= lineTime.Unix() && lineTime.Unix() <= until.Unix() {
+				if newDayWindow(p.From, p.Until).counts(lineTime) {
 					if p.Report == nil {
 						p.SetReport(&model.Report{})
 					}

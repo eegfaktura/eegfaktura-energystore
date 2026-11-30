@@ -13,8 +13,9 @@ import (
 // Daily values (concept "Tagessummen im energystore (v1)", "v3: was in den energystore wandern kann",
 // platform#289): POST /eeg/v2/{ecid}/daily gives per metering point and local day the value of every column with
 // the number of quarter hours that arrived and their merged QoV, for any range of up to DailyMaxDays days, in one
-// call. Caller: eegfaktura-v3, instead of its table energy_quality_daily and the monthly /report and /raw calls of
-// DailySums.kt. The values are those of /report YM for the day, bit for bit.
+// call. Caller: eegfaktura-v3, for the day level only (the monthly /report and /raw calls of DailySums.kt and the
+// day values of energy_quality_daily; not its hour and quarter-hour qualities). The values are those of /report YM
+// for the day, bit for bit.
 
 // DailyMaxDays bounds a request to a year, leap day included: v3 reads at most a year per view, and the answer of
 // a year with all 1,130 metering points of the largest community is about 70 MB of JSON before compression.
@@ -24,8 +25,13 @@ const DailyMaxDays = 366
 // with daysums.enabled off). A metering point without meta record (no energy received yet) and a community
 // without any meta record get no days, as /report gives them no values.
 func DailyValues(tenant, ecid string, first, last time.Time, meters []*model.DailyMeter) error {
-	for _, m := range meters {
+	if len(meters) == 0 {
+		return nil
+	}
+	windows := make([]dayWindow, len(meters))
+	for i, m := range meters {
 		m.Days = []model.DailyDay{}
+		windows[i] = newDayWindow(m.From, m.Until)
 	}
 	db, err := ebow.OpenStorage(tenant, ecid)
 	if err != nil {
@@ -46,13 +52,10 @@ func DailyValues(tenant, ecid string, first, last time.Time, meters []*model.Dai
 	}
 	for i, d := range sums {
 		day := first.AddDate(0, 0, i)
-		at, results := d.reportTime(day).Unix(), d.results()
-		for _, m := range meters {
-			meta, ok := cpMeta[m.MeterId]
-			// the From/Until check of appendEnergyToParticipantMeter
-			from, until := utils.TruncateToDay(time.UnixMilli(m.From)).Unix(), utils.TruncateToDay(time.UnixMilli(m.Until)).Unix()
-			if ok && from <= at && at <= until {
-				m.Days = append(m.Days, d.meterDay(day, meta, results))
+		at, date, results := d.reportTime(day), day.Format(time.DateOnly), d.results()
+		for j, m := range meters {
+			if meta, ok := cpMeta[m.MeterId]; ok && windows[j].counts(at) {
+				m.Days = append(m.Days, d.meterDay(date, meta, results))
 			}
 		}
 	}
@@ -79,8 +82,8 @@ func dailySums(db *ebow.BowStorage, first, last time.Time) ([]*daySum, error) {
 // reportTime is the time /report YM hands the day to its day callback with (calcDailyScope, daySumScope), which
 // it compares with From/Until: midnight on the 1st of the month and on a day without rows (no callback, the
 // value stays 0), the time of the first row on every other day. So the Until day counts only with its 00:00 row
-// (or on the 1st), as in /report: the known error energystore 261130-mm1, kept identical here; a fix changes both
-// endpoints together.
+// (or on the 1st), as in /report (dayWindow: the known error energystore 261130-mm1, kept identical here; a fix
+// changes both endpoints together).
 func (d *daySum) reportTime(day time.Time) time.Time {
 	if d.firstId == "" || day.Day() == 1 {
 		return day
@@ -90,8 +93,8 @@ func (d *daySum) reportTime(day time.Time) time.Time {
 
 // meterDay is the day of one metering point, its values computed as participantReport adds a day to the empty
 // intermediate values of /report YM: a consumer's rounded to 6 digits, a producer's added to 0.
-func (d *daySum) meterDay(day time.Time, meta *model.CounterPointMeta, r *calcResults) model.DailyDay {
-	out := model.DailyDay{Date: day.Format(time.DateOnly)}
+func (d *daySum) meterDay(date string, meta *model.CounterPointMeta, r *calcResults) model.DailyDay {
+	out := model.DailyDay{Date: date}
 	q, i := &d.quality, meta.SourceIdx
 	switch meta.Dir {
 	case model.CONSUMER_DIRECTION:
