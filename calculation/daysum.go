@@ -30,8 +30,9 @@ const (
 	// daySumVersion: bump it on every change to the per-day calculation (appendResults, AllocDynamicV2, the
 	// 6-digit rounding of appendEnergyToParticipantMeter, store.HourValues.AddLine) or to the encoding. A stored
 	// sum of another version is computed again and overwritten; without the bump the report would read the old
-	// values. 2: last row id and hour values (stage 2).
-	daySumVersion = 2
+	// values. 2: last row id and hour values (stage 2). 3: quarter hours and QoV per value column
+	// (daysum_quality.go).
+	daySumVersion = 3
 	// daySumRowPrefix: day sums are sums of the CP rows, the rows SetLinesRaw drops them for.
 	daySumRowPrefix = "CP"
 )
@@ -47,12 +48,13 @@ var pickSample = rand.Intn
 // daySum is the day callback's input of one day: the rounded consumer values and the producer values, by
 // SourceIdx, and the first row of the day, whose time the callback compares with From/Until. A day without
 // rows has no first row and no values. The id of the last row and the hour values are for the dashboard
-// queries (daysum_dashboard.go).
+// queries (daysum_dashboard.go), the quality for the daily values (daily.go).
 type daySum struct {
 	firstId, lastId               string
 	first                         time.Time
 	cons, shar, alloc, prod, dist []float64
 	hours                         [24]store.HourValues
+	quality                       dayQuality
 }
 
 func daySumsEnabled() bool { return viper.GetBool(daySumsEnabledKey) }
@@ -60,7 +62,8 @@ func daySumsEnabled() bool { return viper.GetBool(daySumsEnabledKey) }
 func daySumCheckRate() float64 { return viper.GetFloat64(daySumsCheckRateKey) }
 
 // encode: version byte, first and last row id (uint16 length each), then cons, shar, alloc, prod, dist as
-// uint32 length and float64 values, then the hours (encodeHours), little endian.
+// uint32 length and float64 values, then the hours (encodeHours) and the quality (dayQuality.encode), little
+// endian.
 func (d *daySum) encode() []byte {
 	buf := []byte{daySumVersion}
 	for _, id := range []string{d.firstId, d.lastId} {
@@ -73,7 +76,7 @@ func (d *daySum) encode() []byte {
 			buf = binary.LittleEndian.AppendUint64(buf, math.Float64bits(f))
 		}
 	}
-	return encodeHours(buf, &d.hours)
+	return d.quality.encode(encodeHours(buf, &d.hours))
 }
 
 var errDaySumFormat = errors.New("day sum: unknown format")
@@ -108,7 +111,11 @@ func decodeDaySum(b []byte) (*daySum, error) {
 		}
 		b = b[8*l:]
 	}
-	if b, ok := decodeHours(b, &d.hours); !ok || len(b) != 0 {
+	b, ok := decodeHours(b, &d.hours)
+	if ok {
+		b, ok = d.quality.decode(b)
+	}
+	if !ok || len(b) != 0 {
 		return nil, errDaySumFormat
 	}
 	if d.firstId != "" {
@@ -146,6 +153,7 @@ func computeDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.
 		}
 		d.lastId = line.Id
 		d.hours[ts.Hour()].AddLine(&line)
+		d.quality.addLine(&line)
 		if err := appendResults(&line, allocFunc, results); err != nil {
 			return nil, err
 		}

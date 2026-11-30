@@ -37,7 +37,8 @@ func TestDaySumEncodeDecode(t *testing.T) {
 		{firstId: "CP/2025/10/26/00/15/00", lastId: "CP/2025/10/26/23/45/00", cons: []float64{1.5, -0.000001},
 			shar: []float64{0}, alloc: []float64{2, 3}, prod: []float64{0.12345678901}, dist: nil,
 			hours: [24]store.HourValues{2: {Consumed: 1.25, Allocated: 0.5, Distributed: 0.25, Produced: 3, Unused: 0.1,
-				QoVConsumer: 3, QoVProducer: -1}}},
+				QoVConsumer: 3, QoVProducer: -1}},
+			quality: dayQuality{consCount: []uint8{96, 0, 92}, consQoV: []uint8{1, 0, 3}, prodCount: []uint8{100}, prodQoV: []uint8{2}}},
 	} {
 		got, err := decodeDaySum(d.encode())
 		require.NoError(t, err)
