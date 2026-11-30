@@ -188,8 +188,11 @@ make build
 
 Per metering point and local (Vienna) day: the value of every column with the number of quarter hours that arrived
 and their merged quality, for any range of up to 366 days in one call. Contract between services (platform#289);
-caller: eegfaktura-v3 (instead of its table `energy_quality_daily` and the monthly `/report` and `/raw` calls of
-`DailySums.kt`). Same checks as `/report`: bearer token with the tenant (`tenant` header), a member names only its
+caller: eegfaktura-v3, for the **day level only**: it replaces the monthly `/report` calls and the zero-day `/raw`
+check of `DailySums.kt` and the day values (`slots`, `qov`) of `energy_quality_daily`. Not the table, its MQTT
+listener and recorder: v3's quality screens also need the hour values (`hour_slots`, `hour_qov`) and the quality of
+every quarter hour (`qh_qov`), which `/daily` does not give. energystore-v2 has no `/daily`: for a v3 target on v2
+the monthly loop stays. Same checks as `/report`: bearer token with the tenant (`tenant` header), a member names only its
 own metering points and reads them only for the time they were its own (403 otherwise, 503 when the backend cannot
 name them).
 
@@ -200,8 +203,11 @@ name them).
 ```
 
 - `from`, `to`: local days, both included, at most 366 days; otherwise 400.
-- `meters[].from`, `until`: the day window as in a `/report` request (epoch ms, the local day counts); missing or 0:
-  the whole range. A metering point may be named more than once with different windows.
+- `meters[].from`, `until`: the day window as in a `/report` request (epoch ms, the local day counts, both
+  included); missing or 0: the whole range. A metering point may be named more than once with different windows.
+  A window of instants `[from, to)` (v3) maps to `from` and `until` = `to` minus one day.
+- The default `until` is the last day of the range: like every `until` day, it is left out when its first row is not
+  at 00:00 (known error 261130-mm1, see below). A caller that needs that day asks for one day more.
 
 The answer is the request with `days` filled per meter (`[]` for a metering point or community without energy):
 
@@ -221,14 +227,20 @@ The answer is the request with `days` filled per meter (`[]` for a metering poin
 - Columns as the intermediate values of `/report`: a consumer has `consumption` (v3 `CONSUMED`), `allocation`
   (`SHARED`) and `utilization` (`COVERED`), a producer `production` (`PRODUCED`) and `allocation` (`SURPLUS`).
 - `value` (kWh) is the value `/report` with `YM` gives for the day, bit for bit, and only for the days its check of
-  `from`/`until` counts: the `until` day only with its 00:00 row (or on the 1st of a month), as in `/report`. Days
-  that `/report` does not count are left out; a day without rows is listed with 0.
-- `quarterHours`: the quarter hours of the column with quality 1, 2 or 3 in the rows (92 on the spring change day,
-  96 otherwise; the doubled hour of the autumn change is one row, so 96 there too). A value with an unknown method
-  (quality 0) counts as missing.
-- `qov`: v3's `mergeQov` over those quarter hours: 1 (measured) unless one is 2 (replaced) or 3 (estimated), then
-  the largest; 1 when none arrived (judge completeness by `quarterHours`).
-- From the day sums (`daysums.enabled`), with the switch off computed from the rows; same answer.
+  `from`/`until` counts: the `until` day only with its 00:00 row (or on the 1st of a month), as in `/report` (known
+  error energystore 261130-mm1; a fix changes both endpoints together). Days that `/report` does not count are left
+  out; a day without rows is listed with 0.
+- `quarterHours`: the quarter hours of the column with quality 1, 2 or 3 in the rows: at most 92 on the spring
+  change day, 96 on other days. **On the autumn change day the caller must expect 96, not 100:** v1 stores the
+  doubled hour as one row (the second value added, the first quality kept). A caller counting 100 there (v3's
+  `expectedSlots`/`complete()`) would mark every metering point incomplete on that day.
+- A value with an unknown method (quality 0) counts as **not arrived** here; v3's own reader counts it as present
+  with qov 0.
+- `qov`: v3's `mergeQov` over the quarter hours that arrived: 1 (measured) unless one is 2 (replaced) or 3
+  (estimated), then the largest. `qov` 1 with `quarterHours` 0 means nothing arrived: judge completeness by
+  `quarterHours`, never by `qov`.
+- From the day sums (`daysums.enabled`), with the switch off computed from the rows; same answer. After the deploy
+  of format 3 every stored sum is computed once more, so the first calls per community take as long as today.
 
 ## Development
 

@@ -58,14 +58,19 @@ this changelog highlights the changes relevant for overview and operations.
   path or field changes.
 - **New endpoint `POST /eeg/v2/{ecid}/daily`** (platform#289, concept "Tagessummen im energystore (v1)", "Grundlage
   für v3"): per metering point and local day the value of every column, the number of quarter hours that arrived
-  and their merged QoV (v3's `mergeQov`), for up to 366 days and any list of metering points (optional day window
-  each, as in `/report`) in one call. The values are those of `/report` YM for the day, bit for bit. Same tenant and
-  member checks as `/report`. **New contract between services**; future caller: eegfaktura-v3 (to replace its table
-  `energy_quality_daily` with its own MQTT subscriber, and the monthly `/report` and `/raw` calls of
-  `DailySums.kt`). Request and answer in the README. No existing endpoint changes.
+  and their merged QoV (v3's `mergeQov` over the quarter hours that arrived), for up to 366 days and any list of
+  metering points (optional day window each, as in `/report`) in one call. The values are those of `/report` YM for
+  the day, bit for bit, including the `until` rule of the known error 261130-mm1. Same tenant and member checks as
+  `/report`. **New contract between services**; future caller: eegfaktura-v3, **day level only**: it replaces the
+  monthly `/report` calls and the zero-day `/raw` check of `DailySums.kt` and the day values (`slots`, `qov`) of
+  `energy_quality_daily`, not the table, listener and recorder (v3's quality screens need hour and quarter-hour
+  qualities). energystore-v2 has no `/daily`. Request and answer in the README. No existing endpoint changes.
+  - **Differences to v3's own reader:** a value with an unknown method (quality 0) counts as not arrived (v3:
+    present with qov 0); on the autumn change day at most **96** quarter hours (v1 stores the doubled hour as one
+    row), so the caller must expect 96 there, not 100; `qov` 1 with `quarterHours` 0 means nothing arrived.
   - The day sums keep per value column the quarter hours with quality 1–3 and their largest quality (2 bytes per
-    column, about 6 kB more per day for 800 consumers and 330 producers). Format version 3: sums stored by an
-    earlier build are computed again.
+    column, about 6 kB more per day for 800 consumers and 330 producers). Format version 3: after the deploy every
+    stored sum is computed once more, so the first calls per community take as long as today.
 
 ### Changed
 - **`/summary` and the `summary` part of `/combined-report` from the day sums: `qoVConsumer` and `qoVProducer` count
