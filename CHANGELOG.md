@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.13.0] – 2026-12-01
+
 ### Added
 - **Energy report from day sums** (vfeeg-development/eegfaktura-platform#289, concept "Tagessummen im energystore (v1)",
   stage 1): `POST /eeg/v2/{ecid}/report` keeps the summed values of every calendar day and reads them instead of
