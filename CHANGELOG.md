@@ -8,7 +8,104 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Added
+- **Energy report from day sums** (vfeeg-development/eegfaktura-platform#289, concept "Tagessummen im energystore (v1)",
+  stage 1): `POST /eeg/v2/{ecid}/report` keeps the summed values of every calendar day and reads them instead of
+  all quarter-hour rows with the values of every metering point. The first report of a period costs as much as
+  before; later ones read one entry per day. The values are the same bit for bit (golden test, table test over
+  year, half year, quarter and month). Reports with time windows (ZVT) read the rows as before.
+  - **New stored data:** keys `DAY/jjjj/mm/tt` in a new bucket `daysum` of every community store (binary, with a
+    format version; for 800 consumers and 330 producers about 25 kB per day and 9 MB per year uncompressed, about
+    7 MB per year on disk after compression, estimate of the prototype). `CP/…` and `cpmeta/…` are unchanged. No
+    migration: a sum is computed and stored by the first report that needs it, except while an import, Excel
+    upload or raw-data delete of the community runs; days without rows after the last day with rows of the
+    period are not stored.
+  - **Every write of rows drops the sums of its days** before it writes them (MQTT import, Excel upload, raw-data
+    delete, the tools `reset` and `move`), also with the switch off.
+  - **Switch** `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reports from the rows
+    as in 1.12.0. **Check** `daysums.checkRate` (default `0.01`): that share of reports computes one stored day
+    again from its rows; a difference logs the error `day sum differs from its rows` and drops the sum.
+  - **Tool** `estore daysums-drop --tenant … --dir … --ecId …` deletes all sums of one community (refuses a
+    directory without a store), `estore daysums-drop --all --dir …` those of every community (skips directories
+    without a store; exit code 1 if a store failed).
+  - **Precompute after the import:** when the MQTT import closes the store of a community because no message came
+    (15 s, or 2 s while more than `import.parallel` are idle), it first computes and stores the sums of the days
+    its imports dropped, so the first report after a delivery no longer carries that time. Not when the store is
+    closed for `import.maxOpen` or on shutdown, and not after Excel upload, raw-data delete or the tools. New
+    switch `daysums.precompute` (env `ENERGYSTORE_DAYSUMS_PRECOMPUTE`, default `true`; nothing with
+    `daysums.enabled: false`). INFO line `day sums: precomputed tenant=… ecId=… days=… in … ms` per community and
+    session; a failure or panic is logged and leaves the sums to the next report.
+  - **Way back:** normally the switch (`daysums.enabled: false`), same version. **Rollback to an older version:
+    delete all `DAY` keys first:** scale energystore to 0, run `estore daysums-drop --all --dir /opt/energy/rawdata`
+    in a one-off pod with the image of this version and the energystore PVC (steps in the README, "Way back"),
+    check its output, then deploy the older version. The older version neither reads nor drops the sums; they
+    would be stale when this version runs again.
+- **Dashboard queries from the day sums** (platform#289, stage 2): every day sum also keeps the community values per
+  hour (consumption, allocated, distributed, production, surplus and the quality of consumers and producers; 24
+  hours by the wall-clock hour of the row id, about 1.2 kB per day). `/summary`, `/load-curve-report` (segments of
+  days, weeks or months), `/intra-day-report` and `/combined-report` read them instead of the rows for periods of
+  at most 12 months; the load curve of one day or over 12 months, `/billing-check`, the raw values and the Excel
+  exports stay on the rows; `/combined-report` reads the hours only if all its parts can, else the rows (a report
+  without any part, e.g. `["report"]`, reads the rows). Same JSON, same segments, names, counts and order.
+  **Values can differ in the last digits** (other order of the additions;
+  the difference grows with the sum, relative about 1e-12: the prototype measured 4e-7 kWh on a year of 1.8 million
+  kWh, the tests allow 1e-6 kWh). Only the row ids and hours are decoded for them, the hours lie at the start of
+  the entry. A day sum missing for them is
+  computed and stored as for the report, so the first dashboard call of a period without sums takes as long as
+  the first report. The format version of the day sums goes up to 2: sums stored by an earlier build are computed
+  again. Callers: eegfaktura-web (dashboard), eegfaktura-v3 (`EnergyStoreWitness.kt`, tolerance 0.001 kWh); no
+  path or field changes.
+- **New endpoint `POST /eeg/v2/{ecid}/daily`** (platform#289, concept "Tagessummen im energystore (v1)", "Grundlage
+  für v3"): per metering point and local day the value of every column, the number of quarter hours that arrived
+  and their merged QoV (v3's `mergeQov` over the quarter hours that arrived), for up to 366 days and any list of
+  metering points (optional day window each as local days, checked as in `/report`) in one call. The values are those of `/report` YM for
+  the day, bit for bit, including the `until` rule of the known error 261130-mm1. Same tenant and member checks as
+  `/report`. **New contract between services**; future caller: eegfaktura-v3, **day level only**: it replaces the
+  monthly `/report` calls and the zero-day `/raw` check of `DailySums.kt` and the day values (`slots`, `qov`) of
+  `energy_quality_daily`, not the table, listener and recorder (v3's quality screens need hour and quarter-hour
+  qualities). energystore-v2 has no `/daily`. Request and answer in the README. No existing endpoint changes.
+  - **Provisional contract** until eegfaktura-v3 connects: changes are additive only, clients ignore unknown
+    fields.
+  - **Compact answer, streamed:** entries match the request by position; per entry the window used (`from`,
+    `until` as local days, as in the request), `direction` (`CONSUMPTION`/`GENERATION`, null without energy),
+    `firstDate` and per column three arrays (`value`, `quarterHours`, `qov`), element `k` for the local day
+    `firstDate` + `k`; `firstDate` null and empty arrays without days, `"columns": {}` for a metering point
+    without energy. Days that are not consecutive give 500, never shifted values. The answer is written meter by
+    meter after every check has passed and the day sums are loaded; an error after the first byte is logged (a
+    client gone at warn) and drops the connection, so the client reads a broken body, never valid JSON (with gzip
+    the gzip stream may still end cleanly: check the JSON). Gzip as on the other routes. Measured
+    with 2,500 metering points (2,000 consumers, 500 producers) over a year of stored day sums, against the first
+    form (an object per day and column, built in memory): JSON 174 MB → 41 MB, peak heap 731 MB → 144 MB (44 MB
+    before the call; what stays is the day sums of the range), allocated 957 MB → 271 MB, 2.6 million → 0.26
+    million allocations, 1.3 s → 0.6 s. Charly's testbench measured the first form at about 1 GB per call for a
+    year of 2,500 metering points and 5.7 GB for 8 parallel calls (review #128).
+  - **Memory follows the request** (review #128, item 8): `/daily` decodes each stored day sum as it is read,
+    keeps only the columns of the requested metering points (this is the memory saving; skipping the hour values
+    saves decode time) and does not keep the stored bytes. Same
+    data, peak above the call before: one metering point over a year 52 MB → 1 MB (allocated 66 MB → 2 MB); all
+    2,500 metering points keep about 26 MB of day sums as before (peak 100 MB → 94 MB, mostly the encoding).
+    `/report` and the dashboard read the stored sums the same way, one entry at a time; their values are
+    unchanged. The stored format stays at version 3.
+  - **Limits:** at most 366 days, a request body of at most 4 MB, at most 10,000 meter entries and at most
+    2,000,000 meter days (entries × days, bounds the CPU time; about 90 MB of JSON); beyond, 400.
+  - **Differences to v3's own reader:** a value with an unknown method (quality 0) counts as not arrived (v3:
+    present with qov 0); on the autumn change day at most **96** quarter hours (v1 stores the doubled hour as one
+    row), so the caller must expect 96 there, not 100; `qov` 1 with `quarterHours` 0 means nothing arrived. A
+    day can have `value` ≠ 0 with `quarterHours` 0 (values with quality 0): keep a day when `quarterHours` > 0 or
+    `value` ≠ 0, judge completeness by `quarterHours` only.
+  - The day sums keep per value column the quarter hours with quality 1–3 and their largest quality (2 bytes per
+    column, about 6 kB more per day for 800 consumers and 330 producers). Format version 3: after the deploy every
+    stored sum is computed once more, so the first calls per community take as long as today.
+
 ### Changed
+- **`/summary` and the `summary` part of `/combined-report` from the day sums: `qoVConsumer` and `qoVProducer` count
+  every metering point** (decision on open question 7b of the concept). From the rows the summary left out the
+  last consumer and the last producer of every row, the load curve and intra-day did not; now all three use the
+  same quality per hour. **Reported values change** where only the last consumer or producer has a substitute or
+  missing value (e.g. `qoVConsumer` 3 instead of 0). In `/combined-report` only when the whole request reads the
+  hours: with a part that needs the rows (e.g. `["summary","loadcurve"]` for one day) the summary keeps the old
+  quality. eegfaktura-web does not read these fields; with `daysums.enabled: false` the summary reads the rows as
+  before.
 - **Excel import of energy data reads the sheet as a stream only, about three times faster and with far less
   memory.** Two calls made excelize load the whole worksheet into memory before and during the import: a
   `SetCellStyle` on A12:A15 (without effect, the import reads raw values) and, for the log line on skipped rows,
@@ -17,6 +114,11 @@ this changelog highlights the changes relevant for overview and operations.
   points, 35,040 quarter hours, 153 MB of sheet XML): import 26 s → 9.4 s. Same imported values.
   **Log line changed:** „Could not handle row format, N rows skipped; first skipped row R“ no longer names the cell
   style.
+
+### Fixed
+- **Load curve (`/load-curve-report`, dashboard "Lastverteilung") keeps its last day, week or month when the data
+  end on the first quarter hour of it** (pre-existing error 261130-mm6). Before, that segment was left out with its
+  value. **The shown curve changes** in this case: one more bar at the end.
 
 ## [1.12.0] – 2026-11-28
 

@@ -384,3 +384,24 @@ func TestLoadCurve_Function(t *testing.T) {
 		})
 	}
 }
+
+// 261130-mm6: data that end on the first quarter hour of a segment still report that segment.
+func TestLoadCurveLastSegmentOnFirstQuarterHour(t *testing.T) {
+	ctx, err := createTestEngineContext(time.Date(2025, 10, 13, 0, 0, 0, 0, time.Local), time.Date(2025, 10, 26, 0, 0, 0, 0, time.Local))
+	require.NoError(t, err)
+	lc, err := NewLoadCurveFunction(AddDate(0, 0, 7), weekYearNameFunc(), InitWeek())
+	require.NoError(t, err)
+	require.NoError(t, lc.HandleStart(ctx))
+	for _, l := range []*model.RawSourceLine{
+		{Id: "CP/2025/10/13/00/00/00", Consumers: []float64{1.0}, Producers: []float64{}},
+		{Id: "CP/2025/10/20/00/00/00", Consumers: []float64{2.0}, Producers: []float64{}},
+	} {
+		require.NoError(t, lc.HandleLine(ctx, l))
+	}
+	require.NoError(t, lc.HandleEnd(ctx))
+
+	result := lc.(EnergyReportConsumer).GetResult()
+	require.Len(t, result, 2)
+	assert.Equal(t, 1.0, result[0].(*ReportNamedData).ReportData.Consumed)
+	assert.Equal(t, 2.0, result[1].(*ReportNamedData).ReportData.Consumed)
+}

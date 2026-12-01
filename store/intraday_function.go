@@ -53,8 +53,11 @@ func (id *IntraDay) GetResult() []interface{} {
 }
 
 func (id *IntraDay) addToResult(ctx *EngineContext, t time.Time, line *model.RawSourceLine) error {
-	hour := t.Hour() // t is the start of the cached hour
+	id.addToHour(t.Hour(), line) // t is the start of the cached hour
+	return nil
+}
 
+func (id *IntraDay) addToHour(hour int, line *model.RawSourceLine) {
 	if _, ok := id.Result[hour]; !ok {
 		id.Result[hour] = &ReportData{}
 	}
@@ -74,5 +77,4 @@ func (id *IntraDay) addToResult(ctx *EngineContext, t time.Time, line *model.Raw
 		id.Result[hour].Unused += line.Producers[i+1]
 		id.Result[hour].QoVProducer = calcQoV(id.Result[hour].QoVProducer, line.QoVProducers[i])
 	}
-	return nil
 }

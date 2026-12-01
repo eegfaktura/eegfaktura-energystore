@@ -105,11 +105,36 @@ func (d *TopicDispatcher) closeIdle(now time.Time) {
 func (d *TopicDispatcher) closeExecutor(tq *tenantQueue, idle time.Duration) {
 	defer d.wg.Done()
 	glog.Infof("No message received for %s. Close DB tenant=%s.", idle.Round(time.Second), tq.tenant)
+	precomputeDaySums(d.ctx, tq.tenant, tq.executor)
 	tq.executor.Close()
 
 	d.mu.Lock()
 	d.markClosed(tq)
 	d.mu.Unlock()
+}
+
+// daySumPrecomputer is an executor that computes the day sums its session dropped (TenantEnergyImporter).
+// An Executor that wraps another one (like countedExecutor in the tests) must implement it too, or the
+// precompute is silently skipped.
+type daySumPrecomputer interface {
+	PrecomputeDaySums(ctx context.Context)
+}
+
+// precomputeDaySums runs at the end of a session that ended idle, not when the executor is closed for the
+// cap (another tenant waits) or on shutdown (ctx ends; a running precompute stops before its next day). The
+// tenant stays busy meanwhile. A panic is logged: closeExecutor runs in its own goroutine without recover,
+// and the messages are acked already; the sums missing then are computed by the next report.
+func precomputeDaySums(ctx context.Context, tenant string, executor Executor) {
+	p, ok := executor.(daySumPrecomputer)
+	if !ok {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			glog.Errorf("panic while precomputing day sums tenant=%s: %v", tenant, r)
+		}
+	}()
+	p.PrecomputeDaySums(ctx)
 }
 
 // markClosed records that the executor of tq is closed: it no longer counts against the cap, and the tenant
