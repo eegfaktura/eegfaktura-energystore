@@ -10,15 +10,15 @@ type bucketId [bucketIdSize]byte
 type Bucket struct {
 	id  bucketId
 	db  *DB
-	err error
+	err error // set by DB.Bucket when the bucket cannot be created; db is nil then, so every method checks err first
 }
 
 func (b *Bucket) PutBatch(batch []interface{}) error {
-	if b.db.readOnly {
-		return ErrReadOnly
-	}
 	if b.err != nil {
 		return b.err
+	}
+	if b.db.readOnly {
+		return ErrReadOnly
 	}
 	wb := b.db.db.NewWriteBatch()
 	defer wb.Cancel()
@@ -121,11 +121,11 @@ func (b *Bucket) encodeK(key []byte) ([]byte, error) {
 // Put persists a record into the bucket. If a record with the same key already
 // exists, then it will be updated.
 func (b *Bucket) Put(v interface{}) error {
-	if b.db.readOnly {
-		return ErrReadOnly
-	}
 	if b.err != nil {
 		return b.err
+	}
+	if b.db.readOnly {
+		return ErrReadOnly
 	}
 	typ, err := newStructType(v, false)
 	if err != nil {
@@ -143,11 +143,11 @@ func (b *Bucket) Put(v interface{}) error {
 }
 
 func (b *Bucket) PutBytes(key interface{}, data []byte) error {
-	if b.db.readOnly {
-		return ErrReadOnly
-	}
 	if b.err != nil {
 		return b.err
+	}
+	if b.db.readOnly {
+		return ErrReadOnly
 	}
 	keyBytes, err := keyCodec.Marshal(key, nil)
 	if err != nil {
@@ -196,11 +196,11 @@ func (b *Bucket) Get(key interface{}, v interface{}) error {
 
 // Delete removes a record from the bucket by key.
 func (b *Bucket) Delete(key interface{}) error {
-	if b.db.readOnly {
-		return ErrReadOnly
-	}
 	if b.err != nil {
 		return b.err
+	}
+	if b.db.readOnly {
+		return ErrReadOnly
 	}
 	keyBytes, err := keyCodec.Marshal(key, nil)
 	if err != nil {
