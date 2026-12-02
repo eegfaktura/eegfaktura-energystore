@@ -8,6 +8,14 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Fixed
+- **Energy report no longer fails when the day sums cannot be stored** (prod 02.12.2026, release 1.13.0). If a store
+  could not create its day sum bucket, the bucket carried only the error and no database; every write read the
+  database first and panicked (`PutBytes`, nil pointer), so the report of these communities answered 500. Writes on
+  such a bucket now return its error: the report computes the days without storing them (without the speed-up of the day sums) and
+  logs the cause as a warning „day sum … not stored“. Applies to `Put`, `PutBytes`, `PutBatch` and `Delete`. Why the
+  bucket cannot be created in prod is still open.
+
 ## [1.13.0] – 2026-12-01
 
 ### Added
