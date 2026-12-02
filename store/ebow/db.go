@@ -328,13 +328,17 @@ func (db *DB) createBucket(txn *badger.Txn, name string) (*Bucket, error) {
 	// first byte of keys are reserved for internal use, bucket ids can't
 	// have their first byte between 0 and 8.
 	nextId += 8 * 256
-	if nextId > MaxBuckets {
-		return nil, fmt.Errorf("bow.createBucket: reached maximum amount of buckets limit (%d)",
-			MaxBuckets)
-	}
-
 	var id bucketId
-	binary.BigEndian.PutUint16(id[:], uint16(nextId))
+	if nextId > MaxBuckets {
+		// Every open of a store leases 1000 ids of the sequence, and an open that is not closed cleanly (pod
+		// killed, crash) loses its lease. Old stores used the sequence up while having only a few buckets
+		// (prod 2026-12-02, energystore 261202-mm1), so take the lowest free id instead.
+		if id, err = db.freeBucketId(); err != nil {
+			return nil, err
+		}
+	} else {
+		binary.BigEndian.PutUint16(id[:], uint16(nextId))
+	}
 	db.meta.Buckets[name] = bucketMeta{
 		Id: id,
 	}
@@ -344,6 +348,36 @@ func (db *DB) createBucket(txn *badger.Txn, name string) (*Bucket, error) {
 	}
 
 	return &Bucket{db: db, id: id}, err
+}
+
+// freeBucketId returns the lowest bucket id that no bucket of the meta record uses and that prefixes no key
+// (no data left by a bucket whose meta record was never written). The caller holds metaMu.
+func (db *DB) freeBucketId() (bucketId, error) {
+	used := map[bucketId]bool{}
+	for _, m := range db.meta.Buckets {
+		used[m.Id] = true
+	}
+	var id bucketId
+	err := db.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		opts.PrefetchValues = false
+		for n := 8 * 256; n <= MaxBuckets; n++ {
+			binary.BigEndian.PutUint16(id[:], uint16(n))
+			if used[id] {
+				continue
+			}
+			opts.Prefix = id[:]
+			it := txn.NewIterator(opts)
+			it.Rewind()
+			empty := !it.Valid()
+			it.Close()
+			if empty {
+				return nil
+			}
+		}
+		return fmt.Errorf("bow.createBucket: no free bucket id (limit %d)", MaxBuckets)
+	})
+	return id, err
 }
 
 func (db *DB) readMeta(txn *badger.Txn) error {

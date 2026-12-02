@@ -8,6 +8,14 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Fixed
+- **Day sums also for old stores whose bucket id sequence is used up** (tracking energystore 261202-mm1). Every open
+  of a store leases 1000 ids of the sequence, and an open that is not closed cleanly loses its lease; in prod old
+  stores reached the limit (63487) with only a few buckets, so the day sum bucket could not be created („reached
+  maximum amount of buckets limit“, report without day sums since 1.13.1). A new bucket now takes the lowest id that
+  no bucket uses and that prefixes no key. Stores with ids left behave as before. **Stored format:** the meta record
+  gets the new bucket as usual; older versions read it unchanged.
+
 ## [1.13.1] – 2026-12-02
 
 ### Fixed
