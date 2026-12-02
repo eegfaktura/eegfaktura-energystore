@@ -1,6 +1,7 @@
 package ebow
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,16 +10,11 @@ import (
 // A bucket DB.Bucket cannot create carries only its error and no db. Every write must return that error
 // instead of reading b.db first (prod 2026-12-02: PutDaySum panicked in every report that stored a day sum).
 func TestBucketWithoutDbReturnsItsError(t *testing.T) {
-	db := OpenTestDB(t)
-	db.Put("arrows", Arrow{Id: "1"})
-	db.Close()
+	bucketErr := errors.New("bucket cannot be created")
+	b := &Bucket{err: bucketErr}
 
-	ro := db.OpenAgain(SetReadOnly(true))
-	defer ro.Close()
-	b := ro.DB().Bucket("not-there")
-
-	assert.ErrorIs(t, b.PutBytes("k", []byte("v")), ErrNotFound)
-	assert.ErrorIs(t, b.Put(Arrow{Id: "2"}), ErrNotFound)
-	assert.ErrorIs(t, b.PutBatch([]interface{}{Arrow{Id: "3"}}), ErrNotFound)
-	assert.ErrorIs(t, b.Delete("k"), ErrNotFound)
+	assert.Same(t, bucketErr, b.PutBytes("k", []byte("v")))
+	assert.Same(t, bucketErr, b.Put(Arrow{Id: "2"}))
+	assert.Same(t, bucketErr, b.PutBatch([]interface{}{Arrow{Id: "3"}}))
+	assert.Same(t, bucketErr, b.Delete("k"))
 }

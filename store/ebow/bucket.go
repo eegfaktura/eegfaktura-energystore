@@ -10,11 +10,11 @@ type bucketId [bucketIdSize]byte
 type Bucket struct {
 	id  bucketId
 	db  *DB
-	err error
+	err error // set by DB.Bucket when the bucket cannot be created; db is nil then, so every method checks err first
 }
 
 func (b *Bucket) PutBatch(batch []interface{}) error {
-	if b.err != nil { // first: a bucket DB.Bucket could not create carries only err, no db
+	if b.err != nil {
 		return b.err
 	}
 	if b.db.readOnly {
@@ -121,7 +121,7 @@ func (b *Bucket) encodeK(key []byte) ([]byte, error) {
 // Put persists a record into the bucket. If a record with the same key already
 // exists, then it will be updated.
 func (b *Bucket) Put(v interface{}) error {
-	if b.err != nil { // first: a bucket DB.Bucket could not create carries only err, no db
+	if b.err != nil {
 		return b.err
 	}
 	if b.db.readOnly {
@@ -143,7 +143,7 @@ func (b *Bucket) Put(v interface{}) error {
 }
 
 func (b *Bucket) PutBytes(key interface{}, data []byte) error {
-	if b.err != nil { // first: a bucket DB.Bucket could not create carries only err, no db
+	if b.err != nil {
 		return b.err
 	}
 	if b.db.readOnly {
@@ -196,7 +196,7 @@ func (b *Bucket) Get(key interface{}, v interface{}) error {
 
 // Delete removes a record from the bucket by key.
 func (b *Bucket) Delete(key interface{}) error {
-	if b.err != nil { // first: a bucket DB.Bucket could not create carries only err, no db
+	if b.err != nil {
 		return b.err
 	}
 	if b.db.readOnly {
