@@ -15,6 +15,10 @@ this changelog highlights the changes relevant for overview and operations.
   maximum amount of buckets limit“, report without day sums since 1.13.1). A new bucket now takes the lowest id that
   no bucket uses and that prefixes no key. Stores with ids left behave as before. **Stored format:** the meta record
   gets the new bucket as usual; older versions read it unchanged.
+- **`Close` closes the store also when returning the unused bucket ids fails** (tracking energystore 261202-mm2,
+  pre-existing). Before, the store stayed locked until the process restarted and every later open of it failed.
+- **A bucket whose meta record could not be written is forgotten again** (tracking energystore 261202-mm3,
+  pre-existing). Before, records could land under an id the next open did not know.
 
 ## [1.13.1] – 2026-12-02
 
