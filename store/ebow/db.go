@@ -287,13 +287,13 @@ func (db *DB) Badger() *badger.DB {
 
 // Close releases all database resources.
 func (db *DB) Close() error {
+	var releaseErr error
 	if db.bucketId != nil {
-		err := db.bucketId.Release()
-		if err != nil {
-			return err
-		}
+		releaseErr = db.bucketId.Release()
 	}
-	return db.db.Close()
+	// Close Badger also when Release failed: otherwise its directory lock stays until the process restarts and
+	// every later open of the store fails (energystore 261202-mm2).
+	return errors.Join(releaseErr, db.db.Close())
 }
 
 func (db *DB) bucket(name string) (*Bucket, bool) {
