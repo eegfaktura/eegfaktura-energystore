@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.13.2] – 2026-12-02
+
 ### Fixed
 - **Day sums also for old stores whose bucket id sequence is used up** (tracking energystore 261202-mm1). Every open
   of a store leases 1000 ids of the sequence, and an open that is not closed cleanly loses its lease; in prod old
