@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.13.1] – 2026-12-02
+
 ### Fixed
 - **Energy report no longer fails when the day sums cannot be stored** (prod 02.12.2026, release 1.13.0). If a store
   could not create its day sum bucket, the bucket carried only the error and no database; every write read the
