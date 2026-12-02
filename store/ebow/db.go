@@ -344,6 +344,9 @@ func (db *DB) createBucket(txn *badger.Txn, name string) (*Bucket, error) {
 	}
 	err = db.writeMeta(txn)
 	if err != nil {
+		// not stored: drop it again, otherwise records land under an id the next open does not know
+		// (energystore 261202-mm3)
+		delete(db.meta.Buckets, name)
 		return nil, err
 	}
 
