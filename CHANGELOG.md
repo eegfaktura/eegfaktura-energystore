@@ -10,8 +10,10 @@ this changelog highlights the changes relevant for overview and operations.
 
 ### Security
 - **klauspost/compress 1.20.5** (CVE-2026-116591 / GHSA-fpmh-frq8-7rj8 / GO-2026-6865, zstd panic on two-block
-  frames): the indirect module (used by BadgerDB for its table compression) moves from 1.18.7 to 1.20.5 (released
-  2026-11-20; the fix came with 1.20.2). No other module changes. Stored format: tables written before stay readable.
+  frames): the indirect module (used by BadgerDB for its table compression) moves from 1.18.7 to 1.20.5 (tagged
+  2026-11-19; the fix came with 1.20.2). No other module changes. The stores compress with Snappy (BadgerDB default),
+  so the affected zstd path is not reached; the bump clears the scanner finding. Stored format: tables written before
+  stay readable, and older images read the tables written now (the Snappy decoder is unchanged).
 - **Go 1.26.11**: the build image (`golang:1.26.11`), `go.mod` (`toolchain go1.26.11`; the `go 1.26.0` directive is
   unchanged), the PR checks and the image build move from 1.26.10 to 1.26.11 (released 2026-11-02). It fixes
   CVE-2026-97054 / GO-2026-6859 (`net/http`, HTTP/1 server crash; reached through the service's HTTP server). A patch
