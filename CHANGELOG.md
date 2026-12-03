@@ -8,6 +8,11 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Security
+- **klauspost/compress 1.20.5** (CVE-2026-116591 / GHSA-fpmh-frq8-7rj8 / GO-2026-6865, zstd panic on two-block
+  frames): the indirect module (used by BadgerDB for its table compression) moves from 1.18.7 to 1.20.5 (released
+  2026-11-20; the fix came with 1.20.2). No other module changes. Stored format: tables written before stay readable.
+
 ## [1.13.2] – 2026-12-02
 
 ### Fixed
