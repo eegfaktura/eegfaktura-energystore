@@ -2,7 +2,7 @@ module at.ourproject/energystore
 
 go 1.26.0
 
-toolchain go1.26.10
+toolchain go1.26.11
 
 require (
 	github.com/99designs/gqlgen v0.17.49
