@@ -100,7 +100,7 @@ func moveToProducer(line model.RawSourceLine, sourceIdx, targetIdx int) *model.R
 	targetLine.QoVProducers = utils.InsertInt(targetLine.QoVProducers, _targetIdx, line.QoVConsumers[_sourceIdx])
 	targetLine.QoVProducers = utils.InsertInt(targetLine.QoVProducers, _targetIdx+1, line.QoVConsumers[_sourceIdx+1])
 
-	targetLine.QoVConsumers = append(targetLine.QoVConsumers[:_sourceIdx], targetLine.QoVConsumers[MinOf(_sourceIdx+3, len(targetLine.Consumers)):]...)
+	targetLine.QoVConsumers = append(targetLine.QoVConsumers[:_sourceIdx], targetLine.QoVConsumers[MinOf(_sourceIdx+3, len(line.QoVConsumers)):]...)
 
 	//resetQoV(targetLine.QoVConsumers, _sourceIdx)
 	//resetQoV(targetLine.QoVConsumers, _sourceIdx+1)

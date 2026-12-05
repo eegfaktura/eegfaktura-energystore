@@ -19,16 +19,17 @@ const (
 // seedMove stores a meta record with the given metering points and one row, and points the command at it.
 func seedMove(t *testing.T, name string, producers []float64, cps ...*model.CounterPointMeta) {
 	t.Helper()
+	oldTenant, oldEcId, oldMeter, oldDir := tenant, ecId, meter, dir
+	t.Cleanup(func() { tenant, ecId, meter, dir = oldTenant, oldEcId, oldMeter, oldDir })
 	dir = testsupport.UseTempPersistence(t)
 	tenant, ecId, meter = "TE100200", "TE100200", name
-	t.Cleanup(func() { tenant, ecId, meter, dir = "", "", "", "" })
 
 	db, err := ebow.OpenStorage(tenant, ecId)
 	require.NoError(t, err)
 	defer db.Close()
 	require.NoError(t, db.SetMeta(testsupport.CpMeta(cps...)))
 	require.NoError(t, db.SetLines([]*model.RawSourceLine{
-		testsupport.RawLine(moveRow, []float64{1, 2, 3}, producers),
+		testsupport.RawLineQoV(moveRow, []float64{1, 2, 3}, producers, []int{1, 2, 3}, make([]int, len(producers))),
 	}))
 }
 
@@ -71,4 +72,7 @@ func TestMoveConsumerStillWorks(t *testing.T) {
 	assert.Equal(t, model.PRODUCER_DIRECTION, m.CounterPoints[0].Dir)
 	assert.Equal(t, []float64{1, 2}, line.Producers, "consumer values moved to the producers")
 	assert.Empty(t, line.Consumers)
+	// tracking energystore 261205-mm6: the QoV values were cut with the already shortened Consumers length
+	assert.Equal(t, []int{1, 2}, line.QoVProducers, "consumer QoV moved to the producers")
+	assert.Empty(t, line.QoVConsumers, "no consumer QoV left behind")
 }
