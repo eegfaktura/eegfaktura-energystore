@@ -8,7 +8,7 @@ package calculation
 // the community, and decode reads a stored entry without keeping it. The stored format is unchanged.
 type dailyReducer struct{ cons, prod []int }
 
-// reduce is the compact form of a full sum, computed or decoded.
+// reduce is the compact form of a computed (full) sum.
 func (r *dailyReducer) reduce(d *daySum) *daySum {
 	out := &daySum{firstId: d.firstId, lastId: d.lastId, first: d.first}
 	pick := func(v []float64, idx []int) []float64 {
@@ -41,11 +41,6 @@ func pickCols(v []uint8, idx []int, width int) []uint8 {
 	return out
 }
 
-// decode reads a stored entry in the compact form; the full entry is dropped right after.
-func (r *dailyReducer) decode(b []byte) (*daySum, error) {
-	d, err := decodeDaySum(b)
-	if err != nil {
-		return nil, err
-	}
-	return r.reduce(d), nil
-}
+// decode reads the compact form straight from a stored entry (decodeEntry), skipping the hours and the other
+// metering points; the result equals reduce(decodeDaySum(b)).
+func (r *dailyReducer) decode(b []byte) (*daySum, error) { return decodeEntry(b, r) }
