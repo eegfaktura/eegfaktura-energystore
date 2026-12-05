@@ -5,7 +5,6 @@ type Format byte
 const (
 	Binary Format = iota
 	JSON
-	MessagePack
 )
 
 // Codec marshals and unmarshals types.

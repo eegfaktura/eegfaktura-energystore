@@ -1,7 +1,6 @@
 package ebow
 
 import (
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -82,45 +81,6 @@ func NewId() Id {
 	return Id(b)
 }
 
-// ParseId parses the user-friendly output of String to an Id.
-func ParseId(s string) (Id, error) {
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil {
-		return "", err
-	}
-	if len(b) != 8 {
-		return "", fmt.Errorf("bow.ParseId: input must be exactly 8 bytes long")
-	}
-	return Id(b), nil
-}
-
-// String returns a user-friendly format of the Id.
-func (id Id) String() string {
-	return base64.RawURLEncoding.EncodeToString([]byte(id))
-}
-
-func (id Id) MarshalJSON() ([]byte, error) {
-	s := id.String()
-	b := make([]byte, len(s)+2)
-	b[0] = '"'
-	copy(b[1:], s)
-	b[len(b)-1] = '"'
-	return b, nil
-}
-
-func (id *Id) UnmarshalJSON(data []byte) error {
-	var s string
-	err := json.Unmarshal(data, &s)
-	if err != nil {
-		return err
-	}
-	if s == "" {
-		return nil
-	}
-	*id, err = ParseId(s)
-	return err
-}
-
 func (id Id) Marshal(in []byte) ([]byte, error) {
 	return []byte(id), nil
 }
@@ -136,20 +96,6 @@ type Option func(db *DB) error
 func SetReadOnly(readOnly bool) Option {
 	return func(db *DB) error {
 		db.readOnly = readOnly
-		return nil
-	}
-}
-
-func SetCodec(c codec.Codec) Option {
-	return func(db *DB) error {
-		db.codec = c
-		return nil
-	}
-}
-
-func SetLogger(logger badger.Logger) Option {
-	return func(db *DB) error {
-		db.badgerOptions.Logger = logger
 		return nil
 	}
 }
@@ -176,7 +122,7 @@ type DB struct {
 // Open opens a database at the given directory. If the directory doesn't exist,
 // then it will be created.
 //
-// Configure the database by passing the result of functions like SetCodec or
+// Configure the database by passing the result of functions like SetReadOnly or
 // SetBadgerOptions.
 //
 // Make sure to call Close after you're done.
