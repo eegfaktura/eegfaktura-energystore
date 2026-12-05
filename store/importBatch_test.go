@@ -147,8 +147,15 @@ func storedMeta(t *testing.T, db *ebow.BowStorage) *model.RawSourceMeta {
 
 // A batch per day gives the same rows and the same meta as StoreEnergyV2 for each of its blocks in turn.
 func TestStoreDayBatchMatchesSingle(t *testing.T) {
-	single := testsupport.TempStore(t, "TE100001", batchEcId)
-	batched := testsupport.TempStore(t, "TE100002", batchEcId)
+	// both tenants on one persistence path: one cleanup closes them, then resets the pool
+	testsupport.UseTempPersistence(t)
+	open := func(tenant string) *ebow.BowStorage {
+		db, err := ebow.OpenStorage(tenant, batchEcId)
+		require.NoError(t, err)
+		t.Cleanup(db.Close)
+		return db
+	}
+	single, batched := open("TE100001"), open("TE100002")
 	prefillBatchStore(t, single)
 	prefillBatchStore(t, batched)
 
