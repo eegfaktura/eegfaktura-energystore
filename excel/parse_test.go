@@ -93,8 +93,8 @@ func TestExcelDates(t *testing.T) {
 // meta and is dereferenced as nil (known-errors #27, F12): the import must refuse it with an error.
 func TestBuildMatrixMetaStructMissingDirection(t *testing.T) {
 	for _, dir := range []model.MeterDirection{"", "SIDEWAYS"} {
-		t.Run(string(dir), func(t *testing.T) { // one store per subtest: OpenStorageTest locks the tenant
-			db, _ := testsupport.TestDriverStore(t, "te100001", "ecid")
+		t.Run(string(dir), func(t *testing.T) { // one store per subtest
+			db := testsupport.TempStore(t, "te100001", "ecid")
 			header := excelHeader{
 				meteringPointId: map[int]string{0: "AT0030000000000000000000000000001"},
 				energyDirection: map[int]model.MeterDirection{0: dir},
@@ -111,7 +111,7 @@ func TestBuildMatrixMetaStructMissingDirection(t *testing.T) {
 }
 
 func TestBuildMatrixMetaStructRejectsBadPeriod(t *testing.T) {
-	db, _ := testsupport.TestDriverStore(t, "te100001", "ecid")
+	db := testsupport.TempStore(t, "te100001", "ecid")
 	header := excelHeader{
 		meteringPointId: map[int]string{0: "AT0030000000000000000000000000001"},
 		energyDirection: map[int]model.MeterDirection{0: model.CONSUMER_DIRECTION},

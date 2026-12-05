@@ -147,8 +147,8 @@ func storedMeta(t *testing.T, db *ebow.BowStorage) *model.RawSourceMeta {
 
 // A batch per day gives the same rows and the same meta as StoreEnergyV2 for each of its blocks in turn.
 func TestStoreDayBatchMatchesSingle(t *testing.T) {
-	single, _ := testsupport.TestDriverStore(t, "TE100001", batchEcId)
-	batched, _ := testsupport.TestDriverStore(t, "TE100002", batchEcId)
+	single := testsupport.TempStore(t, "TE100001", batchEcId)
+	batched := testsupport.TempStore(t, "TE100002", batchEcId)
 	prefillBatchStore(t, single)
 	prefillBatchStore(t, batched)
 
@@ -180,8 +180,8 @@ func TestStoreDayBatchMatchesSingle(t *testing.T) {
 
 // A row that cannot be read aborts the batch before anything is written (#31); it is not a meta error.
 func TestStoreDayBatchAbortsOnUnreadableRow(t *testing.T) {
-	dir := t.TempDir()
-	raw, err := ebow.Open(filepath.Join(dir, "TE100001", batchEcId))
+	dir := testsupport.UseTempPersistence(t)
+	raw, err := ebow.Open(filepath.Join(dir, "te100001", batchEcId))
 	require.NoError(t, err)
 	type badLine struct {
 		Id        string `bow:"key"`
@@ -189,9 +189,9 @@ func TestStoreDayBatchAbortsOnUnreadableRow(t *testing.T) {
 	}
 	require.NoError(t, raw.Bucket("rawdata").Put(badLine{Id: "CP/2026/10/24/12/00/00", Consumers: "garbage"}))
 	require.NoError(t, raw.Close())
-	db, err := ebow.OpenStorageTest("TE100001", batchEcId, dir)
+	db, err := ebow.OpenStorage("TE100001", batchEcId)
 	require.NoError(t, err)
-	t.Cleanup(db.CloseTestDriver)
+	t.Cleanup(db.Close)
 
 	err = StoreDayBatch(db, dayBlocks()[0])
 	require.Error(t, err)
@@ -205,8 +205,8 @@ func TestStoreDayBatchAbortsOnUnreadableRow(t *testing.T) {
 
 // An undecodable meta record is a meta error.
 func TestStoreDayBatchMetaError(t *testing.T) {
-	dir := t.TempDir()
-	raw, err := ebow.Open(filepath.Join(dir, "TE100001", batchEcId))
+	dir := testsupport.UseTempPersistence(t)
+	raw, err := ebow.Open(filepath.Join(dir, "te100001", batchEcId))
 	require.NoError(t, err)
 	type badMeta struct {
 		Id            string `bow:"key"`
@@ -214,9 +214,9 @@ func TestStoreDayBatchMetaError(t *testing.T) {
 	}
 	require.NoError(t, raw.Bucket("metadata").Put(badMeta{Id: "cpmeta/0", CounterPoints: "garbage"}))
 	require.NoError(t, raw.Close())
-	db, err := ebow.OpenStorageTest("TE100001", batchEcId, dir)
+	db, err := ebow.OpenStorage("TE100001", batchEcId)
 	require.NoError(t, err)
-	t.Cleanup(db.CloseTestDriver)
+	t.Cleanup(db.Close)
 
 	err = StoreDayBatch(db, dayBlocks()[0])
 	assert.True(t, errors.Is(err, ErrMetaRecord), "got %v", err)

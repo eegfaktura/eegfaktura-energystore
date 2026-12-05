@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/internal/testsupport/logcapture"
 	"at.ourproject/energystore/model"
 	"at.ourproject/energystore/store"
@@ -155,9 +156,7 @@ func TestDaySumsOnlyForValidPeriods(t *testing.T) {
 	periodReport(t, db, 'Q', 2024, 5, mayRequest())
 	assert.Zero(t, storedDaySums(t, db))
 
-	empty, err := ebow.OpenStorageTest("TE100290", "RC100290", t.TempDir())
-	require.NoError(t, err)
-	defer empty.CloseTestDriver()
+	empty := testsupport.TempStore(t, "TE100290", "RC100290")
 	periodReport(t, empty, 'M', 2025, 5, mayRequest())
 	assert.Zero(t, storedDaySums(t, empty))
 }

@@ -56,16 +56,3 @@ func DaySums(t testing.TB, db *ebow.BowStorage) map[string][]byte {
 	}
 	return sums
 }
-
-// TestDriverStore opens tenant/ecId with ebow.OpenStorageTest (no pool) under t.TempDir() and
-// closes it when the test ends. Returns the store and its base directory.
-func TestDriverStore(t testing.TB, tenant, ecId string) (*ebow.BowStorage, string) {
-	t.Helper()
-	dir := t.TempDir()
-	db, err := ebow.OpenStorageTest(tenant, ecId, dir)
-	if err != nil {
-		t.Fatalf("open test store %s/%s: %v", tenant, ecId, err)
-	}
-	t.Cleanup(db.CloseTestDriver)
-	return db, dir
-}
