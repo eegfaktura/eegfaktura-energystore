@@ -141,11 +141,11 @@ func scanSource(t *testing.T) *scanner {
 func TestSourceNeverLogs(t *testing.T) {
 	loadedSource(t)
 	s := scanSource(t)
-	// the scan reaches real call sites of every kind of log call (what it finds in them is
-	// TestNeverLogScannerFindsPlantedLines)
+	// the scan reaches real call sites of every kind of log call still in the code (what it finds in them is
+	// TestNeverLogScannerFindsPlantedLines, which also covers the standard library's log.Printf: no real site is left)
 	for _, site := range []string{"mqttclient/mqttClient.go: glog.Infof", "rest/common.go: glog.ErrorContextf",
 		"rest/restServer.go: logging.Event", "rest/restServer.go: logging.AuditOperator",
-		"graph/model/energy.go: log.Printf", "store/function/reset.go: fmt.Printf"} {
+		"store/function/reset.go: fmt.Printf"} {
 		assert.True(t, s.scanned[site], "the scan did not reach %s", site)
 	}
 
