@@ -128,33 +128,8 @@ func getTargetMeta(db *ebow.BowStorage, meterpoint string, source *model.Counter
 		return nil, err
 	}
 
-	var targetMeta *model.CounterPointMeta
-	switch direction {
-	case model.CONSUMER_DIRECTION:
-		info.ConsumerCount += 1
-		info.MaxConsumerIdx += 1
-		targetMeta = &model.CounterPointMeta{
-			ID:          fmt.Sprintf("%.3d", len(metaMap)+1),
-			SourceIdx:   info.MaxConsumerIdx,
-			Name:        meterpoint,
-			Dir:         model.CONSUMER_DIRECTION,
-			Count:       source.Count,
-			PeriodStart: source.PeriodStart,
-			PeriodEnd:   source.PeriodEnd,
-		}
-	case model.PRODUCER_DIRECTION:
-		info.ProducerCount += 1
-		info.MaxProducerIdx += 1
-		targetMeta = &model.CounterPointMeta{
-			ID:          fmt.Sprintf("%.3d", len(metaMap)+1),
-			SourceIdx:   info.MaxProducerIdx,
-			Name:        meterpoint,
-			Dir:         model.PRODUCER_DIRECTION,
-			Count:       source.Count,
-			PeriodStart: source.PeriodStart,
-			PeriodEnd:   source.PeriodEnd,
-		}
-	}
+	targetMeta := store.NewMeterMeta(info, len(metaMap)+1, meterpoint, direction)
+	targetMeta.Count, targetMeta.PeriodStart, targetMeta.PeriodEnd = source.Count, source.PeriodStart, source.PeriodEnd
 	return targetMeta, nil
 }
 

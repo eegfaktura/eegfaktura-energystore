@@ -57,27 +57,29 @@ func registerMeteringPoint(meta map[string]*model.CounterPointMeta, info *model.
 	if _, ok := meta[meterpoint]; ok {
 		return false
 	}
+	if m := NewMeterMeta(info, len(meta), meterpoint, direction); m != nil {
+		meta[meterpoint] = m
+	}
+	return true
+}
+
+// NewMeterMeta builds the meta of a new metering point: the id is number as three digits, the SourceIdx the next
+// one of its direction, which info counts in. For another direction it returns nil and leaves info alone.
+func NewMeterMeta(info *model.CounterPointMetaInfo, number int, meterpoint string, direction model.MeterDirection) *model.CounterPointMeta {
+	m := &model.CounterPointMeta{ID: fmt.Sprintf("%.3d", number), Name: meterpoint, Dir: direction}
 	switch direction {
 	case model.CONSUMER_DIRECTION:
 		info.ConsumerCount += 1
 		info.MaxConsumerIdx += 1
-		meta[meterpoint] = &model.CounterPointMeta{
-			ID:        fmt.Sprintf("%.3d", len(meta)),
-			SourceIdx: info.MaxConsumerIdx,
-			Name:      meterpoint,
-			Dir:       model.CONSUMER_DIRECTION,
-		}
+		m.SourceIdx = info.MaxConsumerIdx
 	case model.PRODUCER_DIRECTION:
 		info.ProducerCount += 1
 		info.MaxProducerIdx += 1
-		meta[meterpoint] = &model.CounterPointMeta{
-			ID:        fmt.Sprintf("%.3d", len(meta)),
-			SourceIdx: info.MaxProducerIdx,
-			Name:      meterpoint,
-			Dir:       model.PRODUCER_DIRECTION,
-		}
+		m.SourceIdx = info.MaxProducerIdx
+	default:
+		return nil
 	}
-	return true
+	return m
 }
 
 // rawMetaOf builds the record cpmeta/0 from the metering points of meta.
@@ -95,20 +97,5 @@ func GetMetaInfo(db ebow.IBowStorage) (map[string]*model.CounterPointMeta, *mode
 		return nil, nil, err
 	}
 
-	info := &model.CounterPointMetaInfo{
-		ConsumerCount: 0, ProducerCount: 0,
-		MaxConsumerIdx: -1, MaxProducerIdx: -1,
-	}
-
-	for _, v := range meta {
-		switch v.Dir {
-		case model.CONSUMER_DIRECTION:
-			info.ConsumerCount += 1
-			info.MaxConsumerIdx = max(v.SourceIdx, info.MaxConsumerIdx)
-		case model.PRODUCER_DIRECTION:
-			info.ProducerCount += 1
-			info.MaxProducerIdx = max(v.SourceIdx, info.MaxProducerIdx)
-		}
-	}
-	return meta, info, nil
+	return meta, metaInfoOf(meta), nil
 }
