@@ -1,7 +1,6 @@
 package store
 
 import (
-	"fmt"
 	"time"
 
 	"at.ourproject/energystore/model"
@@ -227,10 +226,7 @@ func (e *Engine) Query(tenant, ecid string, start, end time.Time) error {
 	}
 	defer db.Close()
 
-	sYear, sMonth, sDay := start.Year(), int(start.Month()), start.Day()
-	eYear, eMonth, eDay := end.Year(), int(end.Month()), end.Day()
-
-	iterCP := db.GetLineRange("CP", fmt.Sprintf("%.4d/%.2d/%.2d/", sYear, sMonth, sDay), fmt.Sprintf("%.4d/%.2d/%.2d/", eYear, eMonth, eDay))
+	iterCP := db.GetLineRange("CP", utils.DayKey(start), utils.DayKey(end))
 	defer iterCP.Close()
 
 	var _lineG1 model.RawSourceLine

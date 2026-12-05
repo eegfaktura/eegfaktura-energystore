@@ -82,7 +82,7 @@ func registerMeteringPoint(meta map[string]*model.CounterPointMeta, info *model.
 
 // rawMetaOf builds the record cpmeta/0 from the metering points of meta.
 func rawMetaOf(meta map[string]*model.CounterPointMeta) *model.RawSourceMeta {
-	rawMeta := &model.RawSourceMeta{Id: fmt.Sprintf("cpmeta/%s", "0"), CounterPoints: []*model.CounterPointMeta{}, NumberOfMetering: -1}
+	rawMeta := &model.RawSourceMeta{Id: model.MetaRecordId, CounterPoints: []*model.CounterPointMeta{}, NumberOfMetering: -1}
 	for _, v := range meta {
 		rawMeta.CounterPoints = append(rawMeta.CounterPoints, v)
 	}

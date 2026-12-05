@@ -15,7 +15,7 @@ type DataTimeRange struct {
 
 func GetMetaByName(db ebow.IBowStorage, name string) (cpm *model.CounterPointMeta, err error) {
 	var meta *model.RawSourceMeta
-	if meta, err = db.GetMeta("cpmeta/0"); err != nil {
+	if meta, err = db.GetMeta(model.MetaRecordId); err != nil {
 		if !errors.Is(err, ebow.ErrNotFound) {
 			return nil, err
 		}
@@ -33,7 +33,7 @@ func GetMetaByName(db ebow.IBowStorage, name string) (cpm *model.CounterPointMet
 func GetMetaMap(db ebow.IBowStorage) (map[string]*model.CounterPointMeta, error) {
 	var err error
 	var meta *model.RawSourceMeta
-	if meta, err = db.GetMeta("cpmeta/0"); err != nil {
+	if meta, err = db.GetMeta(model.MetaRecordId); err != nil {
 		if err != ebow.ErrNotFound {
 			return nil, err
 		}

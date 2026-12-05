@@ -50,6 +50,11 @@ func ConvertUnixTimeToRowId(prefix string, time time.Time) (string, error) {
 		time.Second()), nil
 }
 
+// DayKey is the day part "yyyy/mm/dd/" of a row id; it bounds a day range of GetLineRange.
+func DayKey(t time.Time) string {
+	return fmt.Sprintf("%.4d/%.2d/%.2d/", t.Year(), int(t.Month()), t.Day())
+}
+
 func ConvertRowIdToTimeString(prefix, rawId string, loc *time.Location) (string, *time.Time, error) {
 	var y, m, d, hh, mm, ss int
 	if _, err := fmt.Sscanf(rawId, fmt.Sprintf("%s/%%d/%%d/%%d/%%d/%%d/%%d", prefix), &y, &m, &d, &hh, &mm, &ss); err != nil {

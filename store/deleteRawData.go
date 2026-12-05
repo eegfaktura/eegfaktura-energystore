@@ -113,10 +113,7 @@ func DeleteRawDataForMeteringPoint(tenant, ecid, meteringPoint string, from, to 
 	// precisely by its timestamp.
 	scanStart := from.AddDate(0, 0, -1)
 	scanEnd := to.AddDate(0, 0, 1)
-	startKey := fmt.Sprintf("%.4d/%.2d/%.2d/", scanStart.Year(), int(scanStart.Month()), scanStart.Day())
-	endKey := fmt.Sprintf("%.4d/%.2d/%.2d/", scanEnd.Year(), int(scanEnd.Month()), scanEnd.Day())
-
-	iter := db.GetLineRange("CP", startKey, endKey)
+	iter := db.GetLineRange("CP", utils.DayKey(scanStart), utils.DayKey(scanEnd))
 	defer iter.Close()
 
 	batch := make([]*model.RawSourceLine, 0, deleteWriteBatch)
