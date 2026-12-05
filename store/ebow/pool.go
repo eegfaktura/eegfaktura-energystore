@@ -150,10 +150,6 @@ func (dpo *DbPoolObject) OpenStorage() (*DB, error) {
 		WithNumCompactors(2).          // fewer background threads = less RAM
 		WithMetricsEnabled(false)
 
-	// original Options: 01-11-2025
-	//badgerOpts.Logger = ebowLogger{4}
-	//badgerOpts.BlockCacheSize = 512 << 20
-
 	db, err := Open(path, SetBadgerOptions(badgerOpts))
 	if err != nil {
 		return nil, err
