@@ -149,20 +149,6 @@ func determineTimeRangeOfMeter(meta *model.CounterPointMeta) (string, string, er
 	return beginPeriod, endPeriod, nil
 }
 
-func resetQoV(arr []int, idx int) {
-	if len(arr) <= idx {
-		return
-	}
-	arr[idx] = 0
-}
-
-func resetValue(arr []float64, idx int) {
-	if len(arr) <= idx {
-		return
-	}
-	arr[idx] = 0
-}
-
 func updateMeta(db *ebow.BowStorage, meter string, targetMeta *model.CounterPointMeta) error {
 	m, err := db.GetMeta(model.MetaRecordId)
 	if err != nil {
@@ -171,7 +157,6 @@ func updateMeta(db *ebow.BowStorage, meter string, targetMeta *model.CounterPoin
 
 	for _, cm := range m.CounterPoints {
 		if cm.Name == meter {
-			//cm.Name = fmt.Sprintf("Dummy_%s", meter)
 			cm.Dir = targetMeta.Dir
 			cm.Count = targetMeta.Count
 			cm.PeriodStart = targetMeta.PeriodStart

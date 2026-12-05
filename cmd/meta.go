@@ -11,25 +11,7 @@ import (
 	"sort"
 )
 
-type flagOptions struct {
-	showTables               bool
-	showHistogram            bool
-	showKeys                 bool
-	withPrefix               string
-	keyLookup                string
-	itemMeta                 bool
-	keyHistory               bool
-	showInternal             bool
-	readOnly                 bool
-	truncate                 bool
-	encryptionKey            string
-	checksumVerificationMode string
-	discard                  bool
-	externalMagicVersion     uint16
-}
-
 var (
-	opt       flagOptions
 	meterId   string
 	metaAttr  string
 	metaValue string
@@ -37,31 +19,27 @@ var (
 
 func init() {
 	RootCmd.AddCommand(metaCmd)
-	metaCmd.Flags().BoolVarP(&opt.showTables, "show-tables", "s", false,
-		"If set to true, show tables as well.")
-	metaCmd.Flags().BoolVar(&opt.showHistogram, "histogram", false,
-		"Show a histogram of the key and value sizes.")
-	metaCmd.Flags().BoolVar(&opt.showKeys, "show-keys", false, "Show keys stored in Badger")
-	metaCmd.Flags().StringVar(&opt.withPrefix, "with-prefix", "",
-		"Consider only the keys with specified prefix")
-	metaCmd.Flags().StringVarP(&opt.keyLookup, "lookup", "l", "", "Hex of the key to lookup")
-	metaCmd.Flags().BoolVar(&opt.itemMeta, "show-meta", true, "Output item meta data as well")
-	metaCmd.Flags().BoolVar(&opt.keyHistory, "history", false, "Show all versions of a key")
-	metaCmd.Flags().BoolVar(
-		&opt.showInternal, "show-internal", false, "Show internal keys along with other keys."+
-			" This option should be used along with --show-key option")
-	metaCmd.Flags().BoolVar(&opt.readOnly, "read-only", true, "If set to true, DB will be opened "+
-		"in read only mode. If DB has not been closed properly, this option can be set to false "+
-		"to open DB.")
-	metaCmd.Flags().BoolVar(&opt.truncate, "truncate", false, "If set to true, it allows "+
-		"truncation of value log files if they have corrupt data.")
-	metaCmd.Flags().StringVar(&opt.encryptionKey, "enc-key", "", "Use the provided encryption key")
-	metaCmd.Flags().StringVar(&opt.checksumVerificationMode, "cv-mode", "none",
-		"[none, table, block, tableAndBlock] Specifies when the db should verify checksum for SST.")
-	metaCmd.Flags().BoolVar(&opt.discard, "discard", false,
-		"Parse and print DISCARD file from value logs.")
-	metaCmd.Flags().Uint16Var(&opt.externalMagicVersion, "external-magic", 0,
-		"External magic number")
+	// The flags of Badger's own info command, which this command once copied. They have no effect and stay
+	// accepted (as deprecated, with a note on stderr) so that existing calls keep working.
+	for _, f := range []struct {
+		name, short string
+		def         bool
+	}{
+		{"show-tables", "s", false}, {"histogram", "", false}, {"show-keys", "", false}, {"show-meta", "", true},
+		{"history", "", false}, {"show-internal", "", false}, {"read-only", "", true}, {"truncate", "", false},
+		{"discard", "", false},
+	} {
+		metaCmd.Flags().BoolP(f.name, f.short, f.def, "")
+		_ = metaCmd.Flags().MarkDeprecated(f.name, "it has no effect")
+	}
+	for _, f := range []struct{ name, short, def string }{
+		{"with-prefix", "", ""}, {"lookup", "l", ""}, {"enc-key", "", ""}, {"cv-mode", "", "none"},
+	} {
+		metaCmd.Flags().StringP(f.name, f.short, f.def, "")
+		_ = metaCmd.Flags().MarkDeprecated(f.name, "it has no effect")
+	}
+	metaCmd.Flags().Uint16("external-magic", 0, "")
+	_ = metaCmd.Flags().MarkDeprecated("external-magic", "it has no effect")
 
 	metaCmd.AddCommand(metaSetCmd)
 	metaSetCmd.Flags().StringVar(&meterId, "meter", "", "Meteringpoint to be modified")
