@@ -5,7 +5,6 @@ import (
 	"at.ourproject/energystore/store/ebow"
 	"at.ourproject/energystore/store/function"
 	"fmt"
-	"math"
 )
 
 func CalcMetaInfo(db *ebow.BowStorage) (*model.CounterPointMetaInfo, map[string]*model.CounterPointMeta, error) {
@@ -27,10 +26,10 @@ func metaInfoOf(meta map[string]*model.CounterPointMeta) *model.CounterPointMeta
 		switch v.Dir {
 		case model.CONSUMER_DIRECTION:
 			info.ConsumerCount += 1
-			info.MaxConsumerIdx = int(math.Max(float64(v.SourceIdx), float64(info.MaxConsumerIdx)))
+			info.MaxConsumerIdx = max(v.SourceIdx, info.MaxConsumerIdx)
 		case model.PRODUCER_DIRECTION:
 			info.ProducerCount += 1
-			info.MaxProducerIdx = int(math.Max(float64(v.SourceIdx), float64(info.MaxProducerIdx)))
+			info.MaxProducerIdx = max(v.SourceIdx, info.MaxProducerIdx)
 		}
 	}
 	return info
@@ -105,10 +104,10 @@ func GetMetaInfo(db ebow.IBowStorage) (map[string]*model.CounterPointMeta, *mode
 		switch v.Dir {
 		case model.CONSUMER_DIRECTION:
 			info.ConsumerCount += 1
-			info.MaxConsumerIdx = int(math.Max(float64(v.SourceIdx), float64(info.MaxConsumerIdx)))
+			info.MaxConsumerIdx = max(v.SourceIdx, info.MaxConsumerIdx)
 		case model.PRODUCER_DIRECTION:
 			info.ProducerCount += 1
-			info.MaxProducerIdx = int(math.Max(float64(v.SourceIdx), float64(info.MaxProducerIdx)))
+			info.MaxProducerIdx = max(v.SourceIdx, info.MaxProducerIdx)
 		}
 	}
 	return meta, info, nil

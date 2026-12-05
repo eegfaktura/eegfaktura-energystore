@@ -1,7 +1,6 @@
 package utils
 
 import (
-	"errors"
 	"fmt"
 	"time"
 )
@@ -121,7 +120,7 @@ func PeriodToStartEndTime(year, segment int, periodCode string) (time.Time, time
 				time.Date(year, time.Month(12), 31, 0, 0, 0, 0, time.UTC), nil
 		}
 	}
-	return time.Now(), time.Now(), errors.New(fmt.Sprintf("Wrong Time-Period (year: %d, segment: %d, type: %s)", year, segment, periodCode))
+	return time.Now(), time.Now(), fmt.Errorf("Wrong Time-Period (year: %d, segment: %d, type: %s)", year, segment, periodCode)
 }
 
 func IsLineDateOutOfRange(lineDate time.Time, rangeTime [2]int64) bool {

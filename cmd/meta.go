@@ -145,7 +145,7 @@ func setMeta(cmd *cobra.Command, args []string) error {
 		}
 		metaMeterId.PeriodEnd = metaValue
 	default:
-		return errors.New(fmt.Sprintf("Unsupported metadata attribute %s", metaAttr))
+		return fmt.Errorf("Unsupported metadata attribute %s", metaAttr)
 	}
 
 	return db.SetMeta(m)

@@ -81,7 +81,7 @@ func (A *Matrix) SetRow(row int, values []float64) {
 
 	_values := make([]float64, A.step)
 	copy(_values, values)
-	length := int(math.Min(float64(len(_values)), float64(A.step)))
+	length := min(len(_values), A.step)
 	for i := 0; i < length; i += 1 {
 		A.Elements[row*A.step+i] = _values[i]
 	}
@@ -105,8 +105,8 @@ func (A *Matrix) SumElm(row int, col int, v float64) {
 
 func (A *Matrix) RowSum() *Matrix {
 	B := NewUniformMatrix(A.Cols, 1)
-	rRows := int(math.Max(float64(A.Rows), float64(B.Rows)))
-	rCols := int(math.Max(float64(A.Cols), float64(B.Cols)))
+	rRows := max(A.Rows, B.Rows)
+	rCols := max(A.Cols, B.Cols)
 
 	result := MakeMatrix(make([]float64, rCols*rRows), rRows, rCols)
 
@@ -181,8 +181,8 @@ func (A *Matrix) Add(B *Matrix) error {
 			return errors.New("Wrong input sizes")
 		}
 
-		maxRow := int(math.Max(float64(A.Rows), float64(B.Rows)))
-		maxCol := int(math.Max(float64(A.Cols), float64(B.Cols)))
+		maxRow := max(A.Rows, B.Rows)
+		maxCol := max(A.Cols, B.Cols)
 
 		targetB := make([]float64, maxRow*maxCol)
 		copy(targetB, B.Elements)

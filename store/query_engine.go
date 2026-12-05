@@ -66,7 +66,7 @@ func (rde *RawDataEngine) HandleStart(ctx *EngineContext) error {
 			}
 			qfn, ok := Functions[strings.ToUpper(fn)]
 			if !ok {
-				return errors.New(fmt.Sprintf("Unknown function found %s", fn))
+				return fmt.Errorf("Unknown function found %s", fn)
 			}
 			rde.function, err = qfn(strings.Split(pa, ","), rde.cps)
 			if err != nil {
@@ -208,7 +208,7 @@ func determineTimeShiftFunction(start, end time.Time) (AddCacheTimeFunc, InitCac
 func parseFunction(f []string) (fn string, pa string, err error) {
 
 	if len(f) > 1 {
-		err = errors.New(fmt.Sprintf("Unknown function declared %+v", f))
+		err = fmt.Errorf("Unknown function declared %+v", f)
 		return
 	}
 	m := re.FindStringSubmatch(f[0])
