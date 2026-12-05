@@ -22,14 +22,14 @@ func num(t *testing.T, s string) float64 {
 	return v
 }
 
-// S1 (export) — the workbook communities download: the summary sheet carries the day's sums, the
-// energy sheet one row per quarter hour with the values as imported (read back with excelize).
-func TestS01_ExportWorkbook(t *testing.T) {
+// exportJune1 exports June 1 of both metering points, imported as L1, and checks the summary's day sums.
+func exportJune1(t *testing.T, summaryOnly bool) *excelize.File {
+	t.Helper()
 	community(t)
 	importMQTT(t, consumerMsg(june1, 96, "L1"), producerMsg(june1, 96, "L1"))
 	active := june1.AddDate(1, 0, 0).UnixMilli()
 	b, err := excel.ExportEnergyToExcel(context.Background(), tenant, ecId, june1, june1, &excel.ExportParticipantEnergy{
-		Start: june1.UnixMilli(), End: june1.UnixMilli(), CommunityId: ecId,
+		Start: june1.UnixMilli(), End: june1.UnixMilli(), CommunityId: ecId, SummaryOnly: summaryOnly,
 		Cps: []excel.ParticipantCp{
 			{MeteringPoint: consumer, Direction: model.CONSUMER_DIRECTION, ActiveSince: june1.UnixMilli(), InactiveSince: active},
 			{MeteringPoint: producer, Direction: model.PRODUCER_DIRECTION, ActiveSince: june1.UnixMilli(), InactiveSince: active},
@@ -37,7 +37,6 @@ func TestS01_ExportWorkbook(t *testing.T) {
 	require.NoError(t, err)
 	f, err := excelize.OpenReader(b)
 	require.NoError(t, err)
-	require.Equal(t, []string{"Summary", "Energiedaten"}, f.GetSheetList())
 
 	summary, err := f.GetRows("Summary")
 	require.NoError(t, err)
@@ -46,6 +45,14 @@ func TestS01_ExportWorkbook(t *testing.T) {
 		7: sum(values(surp, 96)), 8: sum(values(prod, 96))} {
 		testsupport.InDelta(t, want, num(t, summary[row][1]), "summary %s", summary[row][0])
 	}
+	return f
+}
+
+// S1 (export) — the workbook communities download: the summary sheet carries the day's sums, the
+// energy sheet one row per quarter hour with the values as imported (read back with excelize).
+func TestS01_ExportWorkbook(t *testing.T) {
+	f := exportJune1(t, false)
+	require.Equal(t, []string{"Summary", "Energiedaten"}, f.GetSheetList())
 
 	rows, err := f.GetRows("Energiedaten")
 	require.NoError(t, err)
@@ -59,6 +66,12 @@ func TestS01_ExportWorkbook(t *testing.T) {
 		testsupport.InDelta(t, prod(i), num(t, data[i][4]), "production row %d", i)
 		testsupport.InDelta(t, surp(i), num(t, data[i][5]), "surplus row %d", i)
 	}
+}
+
+// S1b (export, platform#303) — "nur Übersicht": the workbook has only the summary sheet, with the same sums.
+func TestS01b_ExportSummaryOnly(t *testing.T) {
+	f := exportJune1(t, true)
+	require.Equal(t, []string{"Summary"}, f.GetSheetList())
 }
 
 // exportConsumerDay exports one day of the consumer and returns the energy sheet's data rows and the
