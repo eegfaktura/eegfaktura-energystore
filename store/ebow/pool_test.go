@@ -18,45 +18,32 @@ var (
 	testRc   = "TE999999"
 )
 
-type CountedWait struct {
-	wait  chan struct{}
-	limit int
-}
-
-func NewCountedWait(limit int) *CountedWait {
-	return &CountedWait{
-		wait:  make(chan struct{}, limit),
-		limit: limit,
-	}
-}
-
-func (cwg *CountedWait) Done() {
-	cwg.wait <- struct{}{}
-}
-
-func (cwg *CountedWait) Wait() {
-	count := 0
-	for count < cwg.limit {
-		<-cwg.wait
-		count += 1
-	}
+// testPool is a pool of its own on a temporary persistence path: the pool tests do not share the process-wide
+// pool, so none depends on what another left in it or on the order of the tests.
+func testPool(t *testing.T) *Pool {
+	t.Helper()
+	vlogGCTestBase(t)
+	p := NewPool(20)
+	t.Cleanup(p.Close)
+	return p
 }
 
 // TestTenantIsolation sichert ab, dass zwei Mandanten mit DERSELBEN ecId getrennte
 // Pool-Objekte bekommen. Vorher war der Pool allein nach ecId geschluesselt, der zweite
 // Mandant bekam die DB des ersten (unter dessen Verzeichnis) zurueck.
 func TestTenantIsolation(t *testing.T) {
+	p := testPool(t)
 	const ecId = "SHAREDECID01"
 	const tenantA = "TE000011"
 	const tenantB = "TE000022"
 
-	dbA := connectionPool.Get(tenantA, ecId)
+	dbA := p.Get(tenantA, ecId)
 	assert.NotNil(t, dbA)
-	dbB := connectionPool.Get(tenantB, ecId)
+	dbB := p.Get(tenantB, ecId)
 	assert.NotNil(t, dbB)
 
-	objA, _ := connectionPool.lookup(tenantA, ecId)
-	objB, _ := connectionPool.lookup(tenantB, ecId)
+	objA, _ := p.lookup(tenantA, ecId)
+	objB, _ := p.lookup(tenantB, ecId)
 	assert.NotNil(t, objA)
 	assert.NotNil(t, objB)
 	// Getrennte Pool-Objekte, jeweils unter dem eigenen Mandanten.
@@ -66,8 +53,8 @@ func TestTenantIsolation(t *testing.T) {
 	assert.Equal(t, strings.ToLower(tenantB), objB.tenant)
 	assert.NotEqual(t, poolKey(tenantA, ecId), poolKey(tenantB, ecId))
 
-	connectionPool.Put(tenantA, ecId, dbA)
-	connectionPool.Put(tenantB, ecId, dbB)
+	p.Put(tenantA, ecId, dbA)
+	p.Put(tenantB, ecId, dbB)
 }
 
 // TestOpenStorageRejectsInvalidIds sichert ab, dass Werte mit Pfad-Metazeichen abgelehnt
@@ -88,21 +75,22 @@ func TestOpenStorageRejectsInvalidIds(t *testing.T) {
 }
 
 func TestPutEmptyDbObj(t *testing.T) {
-	connectionPool.Put("TE999998", testEcId, nil)
+	p := testPool(t)
+	p.Put("TE999998", testEcId, nil)
 
-	_, ok := connectionPool.lookup("TE999998", testEcId)
+	_, ok := p.lookup("TE999998", testEcId)
 	assert.False(t, ok)
 }
 
 func TestOpenObject(t *testing.T) {
-	vlogGCTestBase(t)
-	db := connectionPool.Get(testRc, testEcId)
+	p := testPool(t)
+	db := p.Get(testRc, testEcId)
 	assert.NotNil(t, db)
 
-	dbObj, _ := connectionPool.lookup(testRc, testEcId)
+	dbObj, _ := p.lookup(testRc, testEcId)
 	assert.Equal(t, 19, dbObj.available())
 
-	connectionPool.Put(testRc, testEcId, db)
+	p.Put(testRc, testEcId, db)
 	assert.Nil(t, db.Db)
 	assert.Equal(t, 20, dbObj.available())
 	dbObj.mu.Lock()
@@ -112,17 +100,17 @@ func TestOpenObject(t *testing.T) {
 
 // TestOpenMaxObject: das 21. Get wartet, bis ein Handle zurueckkommt.
 func TestOpenMaxObject(t *testing.T) {
-	vlogGCTestBase(t)
+	p := testPool(t)
 	var db [20]*DbObject
 	for i := range db {
-		db[i] = connectionPool.Get(testRc, testEcId)
+		db[i] = p.Get(testRc, testEcId)
 		assert.NotNil(t, db[i].Db)
 	}
-	dbObj, _ := connectionPool.lookup(testRc, testEcId)
+	dbObj, _ := p.lookup(testRc, testEcId)
 	assert.Equal(t, 0, dbObj.available())
 
 	got := make(chan *DbObject)
-	go func() { got <- connectionPool.Get(testRc, testEcId) }()
+	go func() { got <- p.Get(testRc, testEcId) }()
 
 	select {
 	case <-got:
@@ -130,7 +118,7 @@ func TestOpenMaxObject(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	connectionPool.Put(testRc, testEcId, db[0])
+	p.Put(testRc, testEcId, db[0])
 	var extra *DbObject
 	select {
 	case extra = <-got:
@@ -141,24 +129,24 @@ func TestOpenMaxObject(t *testing.T) {
 	assert.False(t, extra.Db.Badger().IsClosed())
 
 	for i := 1; i < 20; i++ {
-		connectionPool.Put(testRc, testEcId, db[i])
+		p.Put(testRc, testEcId, db[i])
 	}
-	connectionPool.Put(testRc, testEcId, extra)
+	p.Put(testRc, testEcId, extra)
 	assert.Equal(t, 20, dbObj.available())
 }
 
 // TestPutTwiceIsIgnored: ein zweites Put desselben Handles zaehlt nicht doppelt.
 func TestPutTwiceIsIgnored(t *testing.T) {
-	vlogGCTestBase(t)
-	a := connectionPool.Get(testRc, testEcId)
-	b := connectionPool.Get(testRc, testEcId)
-	connectionPool.Put(testRc, testEcId, a)
-	connectionPool.Put(testRc, testEcId, a)
+	p := testPool(t)
+	a := p.Get(testRc, testEcId)
+	b := p.Get(testRc, testEcId)
+	p.Put(testRc, testEcId, a)
+	p.Put(testRc, testEcId, a)
 
-	dbObj, _ := connectionPool.lookup(testRc, testEcId)
+	dbObj, _ := p.lookup(testRc, testEcId)
 	assert.Equal(t, 19, dbObj.available())
 	assert.False(t, b.Db.Badger().IsClosed(), "doppeltes Put darf die DB eines anderen Nutzers nicht schliessen")
-	connectionPool.Put(testRc, testEcId, b)
+	p.Put(testRc, testEcId, b)
 }
 
 // TestPoolConcurrentGetPut stellt das Muster GC gegen Import nach: mehrere Goroutinen holen und
@@ -166,7 +154,7 @@ func TestPutTwiceIsIgnored(t *testing.T) {
 // und wieder geoeffnet. Kein ausgegebenes Handle darf auf eine geschlossene DB zeigen; mit -race
 // darf es keine Data Race geben (frueher: Map ohne gemeinsame Sperre, Schliessen ausserhalb von mu).
 func TestPoolConcurrentGetPut(t *testing.T) {
-	vlogGCTestBase(t)
+	p := testPool(t)
 	tenants := []string{"TE000101", "TE000102", "TE000103"}
 	const workers = 8
 	const rounds = 40
@@ -179,7 +167,7 @@ func TestPoolConcurrentGetPut(t *testing.T) {
 			defer wg.Done()
 			tenant := tenants[w%len(tenants)]
 			for r := 0; r < rounds; r++ {
-				obj := connectionPool.Get(tenant, testEcId)
+				obj := p.Get(tenant, testEcId)
 				if obj == nil || obj.Db == nil {
 					errs <- "Get lieferte kein Handle"
 					continue
@@ -187,7 +175,7 @@ func TestPoolConcurrentGetPut(t *testing.T) {
 				if obj.Db.Badger().IsClosed() {
 					errs <- "Get lieferte eine geschlossene DB"
 				}
-				connectionPool.Put(tenant, testEcId, obj)
+				p.Put(tenant, testEcId, obj)
 			}
 		}(w)
 	}
@@ -197,7 +185,7 @@ func TestPoolConcurrentGetPut(t *testing.T) {
 		t.Error(e)
 	}
 	for _, tenant := range tenants {
-		dbObj, ok := connectionPool.lookup(tenant, testEcId)
+		dbObj, ok := p.lookup(tenant, testEcId)
 		if assert.True(t, ok) {
 			assert.Equal(t, 20, dbObj.available())
 		}
