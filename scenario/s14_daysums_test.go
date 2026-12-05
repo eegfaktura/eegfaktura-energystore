@@ -55,9 +55,7 @@ func daySumCount(t *testing.T) int {
 	db, err := ebow.OpenStorage(tenant, ecId)
 	require.NoError(t, err)
 	defer db.Close()
-	sums, err := db.GetDaySums("DAY/0000", "DAY/9999")
-	require.NoError(t, err)
-	return len(sums)
+	return len(testsupport.DaySums(t, db))
 }
 
 // withDaySums imports 1 and 2 June for the consumer and the producer and fills the day sums of June.

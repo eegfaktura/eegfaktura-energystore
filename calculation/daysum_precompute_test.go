@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/model"
 	"at.ourproject/energystore/store/ebow"
 )
@@ -17,9 +18,7 @@ import (
 
 func allDaySums(t *testing.T, db *ebow.BowStorage) map[string][]byte {
 	t.Helper()
-	sums, err := db.GetDaySums("DAY/0000", "DAY/9999")
-	require.NoError(t, err)
-	return sums
+	return testsupport.DaySums(t, db)
 }
 
 // The precomputed sums are byte for byte the lazy ones, on every day with rows of yearRows (clock changes, a

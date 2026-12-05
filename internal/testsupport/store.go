@@ -43,6 +43,20 @@ func TempStore(t testing.TB, tenant, ecId string) *ebow.BowStorage {
 	return db
 }
 
+// DaySums returns every stored day sum of db, by key.
+func DaySums(t testing.TB, db *ebow.BowStorage) map[string][]byte {
+	t.Helper()
+	sums := map[string][]byte{}
+	err := db.EachDaySum("DAY/0000", "DAY/9999", func(key string, v []byte) error {
+		sums[key] = append([]byte(nil), v...)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("read day sums: %v", err)
+	}
+	return sums
+}
+
 // TestDriverStore opens tenant/ecId with ebow.OpenStorageTest (no pool) under t.TempDir() and
 // closes it when the test ends. Returns the store and its base directory.
 func TestDriverStore(t testing.TB, tenant, ecId string) (*ebow.BowStorage, string) {

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/model"
 	"at.ourproject/energystore/mqttclient"
 	"at.ourproject/energystore/store"
@@ -50,9 +51,7 @@ func storedDaySums(t *testing.T) map[string][]byte {
 	db, err := ebow.OpenStorage(tenant, ecId)
 	require.NoError(t, err)
 	defer db.Close()
-	sums, err := db.GetDaySums("DAY/0000", "DAY/9999")
-	require.NoError(t, err)
-	return sums
+	return testsupport.DaySums(t, db)
 }
 
 // asLazy: the stored sums are the ones the report computes from the rows (dropped, then stored again by the
