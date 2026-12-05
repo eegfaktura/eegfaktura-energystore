@@ -46,9 +46,11 @@ this changelog highlights the changes relevant for overview and operations.
   and tenant check; one gRPC connection to the master data service instead of one dial per request;
   `signal.NotifyContext`; tests without `go:linkname`, with a pool of their own and one way to build a test store.
   Stored data, REST and GraphQL answers and status codes, report and export values and the MQTT handling are
-  unchanged. Two visible details: `estore meta` still accepts the flags it copied from Badger's info command, but
+  unchanged. Three visible details: `estore meta` still accepts the flags it copied from Badger's info command, but
   they are deprecated and say so on stderr; the V(4) timing lines of the REST handlers are gone (the access line has
-  the duration).
+  the duration); the V(3) log line „captured %v, stopping“ on SIGTERM is gone (the shutdown itself is unchanged).
+  The connection to the master data service is one connection per process, made at the first request: while the
+  master service is down a request fails fast, the reconnect backoff is at most 1 s, no keepalive.
 
 ### Removed
 
