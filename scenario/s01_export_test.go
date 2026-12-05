@@ -61,6 +61,30 @@ func TestS01_ExportWorkbook(t *testing.T) {
 	}
 }
 
+// S1b (export, platform#303) — "nur Übersicht": the workbook has only the summary sheet, with the same sums.
+func TestS01b_ExportSummaryOnly(t *testing.T) {
+	community(t)
+	importMQTT(t, consumerMsg(june1, 96, "L1"), producerMsg(june1, 96, "L1"))
+	active := june1.AddDate(1, 0, 0).UnixMilli()
+	b, err := excel.ExportEnergyToExcel(context.Background(), tenant, ecId, june1, june1, &excel.ExportParticipantEnergy{
+		Start: june1.UnixMilli(), End: june1.UnixMilli(), CommunityId: ecId, SummaryOnly: true,
+		Cps: []excel.ParticipantCp{
+			{MeteringPoint: consumer, Direction: model.CONSUMER_DIRECTION, ActiveSince: june1.UnixMilli(), InactiveSince: active},
+			{MeteringPoint: producer, Direction: model.PRODUCER_DIRECTION, ActiveSince: june1.UnixMilli(), InactiveSince: active},
+		}})
+	require.NoError(t, err)
+	f, err := excelize.OpenReader(b)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Summary"}, f.GetSheetList())
+
+	summary, err := f.GetRows("Summary")
+	require.NoError(t, err)
+	for row, want := range map[int]float64{4: sum(values(cons, 96)), 5: sum(values(share, 96)), 6: sum(values(cover, 96)),
+		7: sum(values(surp, 96)), 8: sum(values(prod, 96))} {
+		testsupport.InDelta(t, want, num(t, summary[row][1]), "summary %s", summary[row][0])
+	}
+}
+
 // exportConsumerDay exports one day of the consumer and returns the energy sheet's data rows and the
 // participant (with the quality counters the summary sheet filled in).
 func exportConsumerDay(t *testing.T, day time.Time) ([][]string, excel.ParticipantCp) {

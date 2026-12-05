@@ -8,6 +8,10 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Added
+
+- Energiedaten-Export: optionales Feld `summaryOnly` in `POST /eeg/{ecid}/excel/report/download` lässt das Blatt „Energiedaten“ weg; die Datei enthält dann nur die Übersicht. Fehlt das Feld, bleibt die Datei wie bisher (platform#303). Aufrufer: eegfaktura-web.
+
 ## [1.13.3] – 2026-12-03
 
 ### Security

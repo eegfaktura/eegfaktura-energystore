@@ -33,6 +33,8 @@ type ExportParticipantEnergy struct {
 	End         int64           `json:"end"`
 	CommunityId string          `json:"communityId"`
 	Cps         []ParticipantCp `json:"cps"`
+	// SummaryOnly leaves out the sheet "Energiedaten" (platform#303); missing means the full workbook as before.
+	SummaryOnly bool `json:"summaryOnly"`
 }
 
 type ParticipantCp struct {
@@ -338,11 +340,11 @@ func ExportEnergyToExcel(ctx context.Context, tenant, ecid string, start, end ti
 	// Das Uebersichtsblatt muss das ERSTE sein: es uebernimmt das Standardblatt "Sheet1"
 	// (SummarySheet.initSheet). Steht es nicht vorn, legt es ein eigenes Blatt an und "Sheet1"
 	// bliebe in der Datei stehen.
-	runner := NewEnergyRunner([]Sheet{
-		&SummarySheet{name: "Summary", excel: f},
-		&EnergySheet{name: "Energiedaten", excel: f},
-	})
-	return runner.run(db, f, start, end, cps)
+	sheets := []Sheet{&SummarySheet{name: "Summary", excel: f}}
+	if !cps.SummaryOnly {
+		sheets = append(sheets, &EnergySheet{name: "Energiedaten", excel: f})
+	}
+	return NewEnergyRunner(sheets).run(db, f, start, end, cps)
 }
 
 func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []interface{} {
