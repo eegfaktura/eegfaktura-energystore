@@ -34,6 +34,7 @@ func daySumKeys(t *testing.T, db *BowStorage) []string {
 
 func TestDaySumKey(t *testing.T) {
 	assert.Equal(t, "DAY/2025/03/09", DaySumKey(time.Date(2025, 3, 9, 23, 45, 0, 0, time.Local)))
+	assert.Equal(t, "CP/2025/03/09/", DayRowPrefix("CP", time.Date(2025, 3, 9, 23, 45, 0, 0, time.Local)))
 }
 
 // GetDaySums reads the keys from first to last, both included, and nothing of the rows.

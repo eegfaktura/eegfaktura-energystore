@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"math"
 	"math/rand"
 	"time"
@@ -149,7 +148,7 @@ func (d *daySum) results() *calcResults {
 // computeDaySum runs the loop of calcDailyScope over the rows of one day. The matrices grow with the rows
 // (no meta sizing), so the sum depends on the rows only; a metering point added later reads 0 in it.
 func computeDaySum(db *ebow.BowStorage, allocFunc AllocationHandlerV2, day time.Time) (*daySum, error) {
-	iter := db.GetLinePrefix(fmt.Sprintf("%s/%.4d/%.2d/%.2d/", daySumRowPrefix, day.Year(), day.Month(), day.Day()))
+	iter := db.GetLinePrefix(ebow.DayRowPrefix(daySumRowPrefix, day))
 	defer iter.Close()
 	d := &daySum{}
 	results := newCalcResult(&model.CounterPointMetaInfo{})
