@@ -169,6 +169,13 @@ func SetupMqttDispatcher(ctx context.Context) *mqttclient.TopicDispatcher {
 		panic(err)
 	}
 
+	// /readyz stays 503 until the import subscription is active (tracking energystore 261205-mm5)
+	rest.SetReadyCheck(func() error {
+		if !streamer.Subscribed() {
+			return errors.New("MQTT import subscription not active")
+		}
+		return nil
+	})
 	streamer.SubscribeTopic(ctx, energyTopicPrefix, nil)
 	return dispatcher
 }

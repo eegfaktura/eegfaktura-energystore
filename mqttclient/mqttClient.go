@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"at.ourproject/energystore/internal/logging/glog"
@@ -28,7 +29,15 @@ type MQTTStreamer struct {
 	client   mqtt.Client
 	outbound chan energyHistory
 	mutex    sync.Mutex
+
+	// subscribed is true once the import subscription is active (readiness, tracking energystore 261205-mm5).
+	subscribed atomic.Bool
 }
+
+const (
+	subscribeRetryMin = time.Second
+	subscribeRetryMax = time.Minute
+)
 
 func NewMqttStreamer() (*MQTTStreamer, error) {
 	client := mqtt.NewClient(clientOptions())
@@ -99,12 +108,35 @@ func (m *MQTTStreamer) AddRoutes(routes ...MqttRoutes) {
 	}
 }
 
+// Subscribed reports whether the subscription of SubscribeTopic is active.
+func (m *MQTTStreamer) Subscribed() bool {
+	return m.subscribed.Load()
+}
+
+// SubscribeTopic subscribes in the background and retries a failed subscription (doubling pause, at most
+// subscribeRetryMax) until it succeeds or ctx ends; Subscribed reports the result.
 func (m *MQTTStreamer) SubscribeTopic(ctx context.Context, topic string, callback mqtt.MessageHandler) {
+	go m.subscribeUntilDone(ctx, topic, callback, time.After)
+}
+
+func (m *MQTTStreamer) subscribeUntilDone(ctx context.Context, topic string, callback mqtt.MessageHandler, after func(time.Duration) <-chan time.Time) {
 	brokerQos := viper.GetInt("mqtt.qos")
-	s := m.client.Subscribe(topic, byte(brokerQos), callback)
-	s.Wait()
-	if err := s.Error(); err != nil {
-		glog.Error(err)
+	pause := subscribeRetryMin
+	for {
+		s := m.client.Subscribe(topic, byte(brokerQos), callback)
+		s.Wait()
+		err := s.Error()
+		if err == nil {
+			m.subscribed.Store(true)
+			return
+		}
+		glog.Errorf("subscribe %s failed, retry in %s: %v", topic, pause, err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-after(pause):
+		}
+		pause = min(pause*2, subscribeRetryMax)
 	}
 }
 

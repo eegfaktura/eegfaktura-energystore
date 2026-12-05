@@ -19,6 +19,10 @@ this changelog highlights the changes relevant for overview and operations.
 - **`estore move` refuses a producer** (tracking energystore 261205-mm4). Before, the command copied no rows for a
   producer but still flipped its direction in `cpmeta/0`. It now stops with an error before anything is written;
   moving a producer to a consumer is not supported.
+- **A failed MQTT subscription is retried and `/readyz` reports it** (tracking energystore 261205-mm5). Before, a failed
+  subscribe was only logged: the service ran without importing and `/readyz` stayed 200. The subscription now runs in
+  the background and is retried (pause 1 s, doubling, at most 1 min) until it succeeds; `/readyz` answers 503 until it
+  is active. Reconnect behaviour of the MQTT client is unchanged.
 
 ### Changed
 

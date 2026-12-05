@@ -1,12 +1,14 @@
 package rest_test
 
 import (
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
 
 	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/internal/testsupport/apitest"
+	"at.ourproject/energystore/rest"
 	"at.ourproject/energystore/store/ebow"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
@@ -100,4 +102,25 @@ func TestProbesOnlyGetAndHead(t *testing.T) {
 func TestProbesExactPath(t *testing.T) {
 	code, _, _ := probe(t, "/healthz/x")
 	assert.Equal(t, 404, code)
+}
+
+// Tracking energystore 261205-mm5: the extra check (MQTT import subscription) decides readiness too.
+func TestReadyzExtraCheck(t *testing.T) {
+	testsupport.UseTempPersistence(t)
+	subscribed := false
+	rest.SetReadyCheck(func() error {
+		if !subscribed {
+			return errors.New("not subscribed")
+		}
+		return nil
+	})
+	t.Cleanup(func() { rest.SetReadyCheck(func() error { return nil }) })
+
+	code, body, _ := probe(t, "/readyz")
+	assert.Equal(t, 503, code)
+	assert.Equal(t, "unavailable", body)
+
+	subscribed = true
+	code, _, _ = probe(t, "/readyz")
+	assert.Equal(t, 200, code)
 }
