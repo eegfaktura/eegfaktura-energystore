@@ -22,10 +22,13 @@ this changelog highlights the changes relevant for overview and operations.
 - **`estore move` moves the quality values of a consumer completely** (tracking energystore 261205-mm6, pre-existing).
   The consumer quality values (QoV) were cut with the length of the already shortened value list, so they stayed
   behind in the row; they are now cut with their own length.
-- **A failed MQTT subscription is retried and `/readyz` reports it** (tracking energystore 261205-mm5). Before, a failed
-  subscribe was only logged: the service ran without importing and `/readyz` stayed 200. The subscription now runs in
-  the background and is retried (pause 1 s, doubling, at most 1 min) until it succeeds; `/readyz` answers 503 until it
-  is active. Reconnect behaviour of the MQTT client is unchanged.
+- **A failed or refused MQTT subscription is retried and logged** (tracking energystore 261205-mm5). Before, a failed
+  subscribe was only logged once and the service ran without importing. The subscription now runs in the background
+  and is retried (pause 1 s, doubling, at most 1 min) until it succeeds, also when the broker refuses it (SUBACK 0x80,
+  which paho reports without an error), and is made again after every reconnect (a broker without the persistent
+  session has none). While it is inactive the service logs an ERROR „import subscription inactive“ per attempt
+  (`event.action` `mqtt.subscribe.inactive`). `/readyz` does not depend on it: reports, dashboard and exports stay
+  available. Reconnect behaviour of the MQTT client is unchanged.
 
 ### Changed
 

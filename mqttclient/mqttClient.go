@@ -3,12 +3,15 @@ package mqttclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"at.ourproject/energystore/internal/logging"
 	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/model"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -30,8 +33,16 @@ type MQTTStreamer struct {
 	outbound chan energyHistory
 	mutex    sync.Mutex
 
-	// subscribed is true once the import subscription is active (readiness, tracking energystore 261205-mm5).
+	// subscribed is true while the import subscription is active (tracking energystore 261205-mm5).
 	subscribed atomic.Bool
+
+	// the subscription to restore after a reconnect (a broker without our persistent session has none);
+	// subCancel stops the running subscribe loop, so only one runs at a time
+	subMu     sync.Mutex
+	subCtx    context.Context
+	subTopic  string
+	subCB     mqtt.MessageHandler
+	subCancel context.CancelFunc
 }
 
 const (
@@ -40,9 +51,25 @@ const (
 )
 
 func NewMqttStreamer() (*MQTTStreamer, error) {
-	client := mqtt.NewClient(clientOptions())
+	opts := clientOptions()
+	m := &MQTTStreamer{}
+	m.hookConnection(opts)
+	m.client = mqtt.NewClient(opts)
 
-	return &MQTTStreamer{client: client}, nil
+	return m, nil
+}
+
+// hookConnection ties the subscription to the connection: not active after a loss, subscribed again on connect.
+func (m *MQTTStreamer) hookConnection(opts *mqtt.ClientOptions) {
+	connectionLost, connected := opts.OnConnectionLost, opts.OnConnect
+	opts.OnConnectionLost = func(c mqtt.Client, err error) {
+		m.subscribed.Store(false)
+		connectionLost(c, err)
+	}
+	opts.OnConnect = func(c mqtt.Client) {
+		connected(c)
+		m.resubscribe()
+	}
 }
 
 func clientOptions() *mqtt.ClientOptions {
@@ -113,24 +140,55 @@ func (m *MQTTStreamer) Subscribed() bool {
 	return m.subscribed.Load()
 }
 
-// SubscribeTopic subscribes in the background and retries a failed subscription (doubling pause, at most
-// subscribeRetryMax) until it succeeds or ctx ends; Subscribed reports the result.
+// SubscribeTopic subscribes in the background and retries a failed or refused subscription (doubling pause, at most
+// subscribeRetryMax) until it succeeds or ctx ends. After a reconnect it subscribes again (OnConnect).
 func (m *MQTTStreamer) SubscribeTopic(ctx context.Context, topic string, callback mqtt.MessageHandler) {
-	go m.subscribeUntilDone(ctx, topic, callback, time.After)
+	m.subMu.Lock()
+	m.subCtx, m.subTopic, m.subCB = ctx, topic, callback
+	m.subMu.Unlock()
+	m.resubscribe()
+}
+
+// resubscribe starts the subscribe loop for the topic of SubscribeTopic, replacing a running one.
+func (m *MQTTStreamer) resubscribe() {
+	m.subMu.Lock()
+	defer m.subMu.Unlock()
+	if m.subCtx == nil {
+		return
+	}
+	if m.subCancel != nil {
+		m.subCancel()
+	}
+	ctx, cancel := context.WithCancel(m.subCtx)
+	m.subCancel = cancel
+	go m.subscribeUntilDone(ctx, m.subTopic, m.subCB, time.After)
+}
+
+// subscribeError is the error of a subscription: the token's, or the broker's refusal (SUBACK 0x80), which paho
+// reports only in the result.
+func subscribeError(s mqtt.Token, topic string) error {
+	s.Wait()
+	if err := s.Error(); err != nil {
+		return err
+	}
+	if r, ok := s.(interface{ Result() map[string]byte }); ok && r.Result()[topic] == 0x80 {
+		return errors.New("subscription refused by the broker (SUBACK 0x80)")
+	}
+	return nil
 }
 
 func (m *MQTTStreamer) subscribeUntilDone(ctx context.Context, topic string, callback mqtt.MessageHandler, after func(time.Duration) <-chan time.Time) {
 	brokerQos := viper.GetInt("mqtt.qos")
 	pause := subscribeRetryMin
 	for {
-		s := m.client.Subscribe(topic, byte(brokerQos), callback)
-		s.Wait()
-		err := s.Error()
+		err := subscribeError(m.client.Subscribe(topic, byte(brokerQos), callback), topic)
 		if err == nil {
 			m.subscribed.Store(true)
 			return
 		}
-		glog.Errorf("subscribe %s failed, retry in %s: %v", topic, pause, err)
+		m.subscribed.Store(false)
+		logging.Event(ctx, slog.LevelError, "mqtt.subscribe.inactive", "import subscription inactive",
+			slog.String("topic", topic), slog.String("retry_in", pause.String()), slog.String("error.message", err.Error()))
 		select {
 		case <-ctx.Done():
 			return
