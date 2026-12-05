@@ -139,10 +139,6 @@ func determinePeriod() (string, string, error) {
 	return beginPeriod, endPeriod, nil
 }
 
-func printHeadline() {
-
-}
-
 func mapMeta(cps []*model.CounterPointMeta) (cons map[int]*model.CounterPointMeta, prod map[int]*model.CounterPointMeta) {
 	cons = map[int]*model.CounterPointMeta{}
 	prod = map[int]*model.CounterPointMeta{}
