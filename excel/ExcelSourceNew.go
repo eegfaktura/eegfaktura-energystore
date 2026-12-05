@@ -23,6 +23,15 @@ func normalizeHeader(header string) string {
 	}, header)
 }
 
+// headerColumns maps the value columns of a header row (all but the first) to their index, converted by conv.
+func headerColumns[T any](cols []string, conv func(string) T) map[int]T {
+	m := make(map[int]T, len(cols)-1)
+	for i, c := range cols[1:] {
+		m[i] = conv(c)
+	}
+	return m
+}
+
 func calcRawDataMatrixLen(a []float64, step int) int {
 	l := len(a) - 1
 	if l < 1 {
@@ -61,10 +70,7 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 		if cols, err := rows.Columns(excelize.Options{RawCellValue: true}); err == nil && len(cols) > 0 {
 			switch normalizeHeader(cols[0]) {
 			case "meteringpointid":
-				excelHeader.meteringPointId = make(map[int]string, len(cols)-1)
-				for i, c := range cols[1:] {
-					excelHeader.meteringPointId[i] = c
-				}
+				excelHeader.meteringPointId = headerColumns(cols, func(c string) string { return c })
 			case "spaltensumme", "meteringinterval",
 				"name", "meteringreason", "numberofmeteringintervals",
 				"spaltensummeminimalequalität", "datacompleteness",
@@ -72,25 +78,13 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 				"dataperiodend", "dataperiodstart":
 				continue
 			case "energydirection":
-				excelHeader.energyDirection = make(map[int]model.MeterDirection, len(cols)-1)
-				for i, c := range cols[1:] {
-					excelHeader.energyDirection[i] = model.MeterDirection(c)
-				}
+				excelHeader.energyDirection = headerColumns(cols, func(c string) model.MeterDirection { return model.MeterDirection(c) })
 			case "periodend", "reportfilterend":
-				excelHeader.periodEnd = make(map[int]string, len(cols)-1)
-				for i, c := range cols[1:] {
-					excelHeader.periodEnd[i] = excelDateToString(c)
-				}
+				excelHeader.periodEnd = headerColumns(cols, excelDateToString)
 			case "periodstart", "reportfilterstart":
-				excelHeader.periodStart = make(map[int]string, len(cols)-1)
-				for i, c := range cols[1:] {
-					excelHeader.periodStart[i] = excelDateToString(c)
-				}
+				excelHeader.periodStart = headerColumns(cols, excelDateToString)
 			case "metercode":
-				excelHeader.meterCode = make(map[int]MeterCodeType, len(cols)-1)
-				for i, c := range cols[1:] {
-					excelHeader.meterCode[i] = returnMeterCode(strings.ToUpper(c))
-				}
+				excelHeader.meterCode = headerColumns(cols, func(c string) MeterCodeType { return returnMeterCode(strings.ToUpper(c)) })
 			default:
 				if isDate(cols[0]) {
 					d, m, y, hh, mm, ss := getExcelDate(cols[0])
