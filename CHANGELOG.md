@@ -37,6 +37,18 @@ this changelog highlights the changes relevant for overview and operations.
   `GetDaySums` moved to the test helpers, a guard test for the row decoder, `/daily` stream test split (the heap
   measurement is skipped with `-short`), `calculation/daily_test.go` split. Stored formats, answers and report
   values are unchanged.
+- **Code quality, full review of December** (tracking energystore 261205-mm3: -2, -5 to -9, -11 to -18, -20 to -23,
+  -25): removed commented-out code, unreferenced test files and workbooks, the unused `EegEnergy` GraphQL scalar,
+  unused model types and parts of the copied `ebow` library (msgp codec, Id parsing, option setters; `tinylib/msgp`
+  leaves `go.mod`); one helper each for the day key, the meta record key and registering a metering point; one table
+  for the meter code columns of the Excel import (pinned by a golden test of what the import stores); the POST/GET
+  twins of the load curve and combined report are one handler each; `GQLProtect` and `verifyRequest` share the token
+  and tenant check; one gRPC connection to the master data service instead of one dial per request;
+  `signal.NotifyContext`; tests without `go:linkname`, with a pool of their own and one way to build a test store.
+  Stored data, REST and GraphQL answers and status codes, report and export values and the MQTT handling are
+  unchanged. Two visible details: `estore meta` still accepts the flags it copied from Badger's info command, but
+  they are deprecated and say so on stderr; the V(4) timing lines of the REST handlers are gone (the access line has
+  the duration).
 
 ### Removed
 
