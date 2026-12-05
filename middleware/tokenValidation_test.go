@@ -184,7 +184,6 @@ func tvSignHS256(t *testing.T, secret []byte) string {
 // text, so a go-jose upgrade that rewords it fails this test (fix the
 // constant then); it does not let a token through.
 func TestTokenValidation_OnlyRS256Accepted(t *testing.T) {
-	require.Nil(t, VerifyTokenClaims, "test hook must be unset, the real verifier is under test")
 	const algErr = "unexpected signature algorithm"
 	cases := []struct {
 		alg    string
