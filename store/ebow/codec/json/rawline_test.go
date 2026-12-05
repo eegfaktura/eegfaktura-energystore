@@ -178,6 +178,17 @@ func TestRawSourceLineShapes(t *testing.T) {
 	}
 }
 
+// Guard: the fast path takes a row with every field of model.RawSourceLine. A new field is written by the store
+// but has no case in decodeRawSourceLine, so every row would silently fall back to encoding/json.
+func TestRawSourceLineDecoderKnowsEveryField(t *testing.T) {
+	row := prefilled()
+	data, err := json.Marshal(row)
+	require.NoError(t, err)
+	var got model.RawSourceLine
+	require.True(t, decodeRawSourceLine(data, &got), "a field of model.RawSourceLine without a case in decodeRawSourceLine")
+	assert.True(t, sameRow(row, got))
+}
+
 // The documented difference: on a syntax error the fast path has already written into the reused row's
 // backing array, encoding/json has not. The slice header stays; callers discard the row on an error.
 func TestRawSourceLineSyntaxErrorWritesBackingArray(t *testing.T) {

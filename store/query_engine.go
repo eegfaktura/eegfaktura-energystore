@@ -86,6 +86,9 @@ func (rde *RawDataEngine) HandleEnd(ctx *EngineContext) error {
 	return rde.function.HandleFinish(ctx)
 }
 
+// QueryIntraDayReport, QueryLoadCurveReport and QueryCombinedReports run a dashboard report over the rows.
+// Production goes through calculation.dashboardReport (day sums or rows); these stay as the rows-path
+// reference for the tests (calculation/daysum_dashboard_ops_test.go, scenario/s07_s12_test.go).
 func QueryIntraDayReport(tenant, ecid string, start, end time.Time) ([]interface{}, error) {
 	c, _ := NewIntraDayFunction()
 	e := &Engine{c}

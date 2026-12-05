@@ -10,7 +10,6 @@ import (
 
 	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/model"
-	"at.ourproject/energystore/store"
 	"at.ourproject/energystore/store/ebow"
 	"at.ourproject/energystore/utils"
 )
@@ -212,32 +211,18 @@ func calcDailyScope(iter ValueIterator, allocFunc AllocationHandlerV2, metaInfo 
 }
 
 func CalculateMonthlyPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, allocFunc AllocationHandlerV2, year, segment int) error {
-	rowPrefix := "CP"
-	cpMeta, metaInfo, err := store.GetMetaInfo(db)
-	if err != nil {
-		return err
-	}
-
-	reportValues := ConvertToMeterMap(report)
-
 	startDate := time.Date(year, time.Month(segment), 1, 0, 0, 0, 0, time.Local)
-	rows := func() ebow.IRange { return db.GetLinePrefix(fmt.Sprintf("%s/%d/%.2d/", rowPrefix, year, segment)) }
-	return calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, year, startDate, startDate.AddDate(0, 1, -1), rows, func(currentDate time.Time) int {
+	rows := func() ebow.IRange {
+		return db.GetLinePrefix(fmt.Sprintf("%s/%d/%.2d/", daySumRowPrefix, year, segment))
+	}
+	return calcPeriod(db, report, allocFunc, year, startDate, startDate.AddDate(0, 1, -1), rows, func(currentDate time.Time) int {
 		return currentDate.Day()
 	})
 }
 
 func CalculateBiAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, allocFunc AllocationHandlerV2, year, segment int) error {
-	rowPrefix := "CP"
-	cpMeta, metaInfo, err := store.GetMetaInfo(db)
-	if err != nil {
-		return err
-	}
-
-	reportValues := ConvertToMeterMap(report)
-
 	rows := func() ebow.IRange {
-		return db.GetLineRange(rowPrefix,
+		return db.GetLineRange(daySumRowPrefix,
 			fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*6)+1),
 			fmt.Sprintf("%.4d/%.2d/", year, segment*6),
 		)
@@ -246,7 +231,7 @@ func CalculateBiAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse
 	startDate := time.Date(year, time.Month(((segment-1)*6)+1), 1, 0, 0, 0, 0, time.Local)
 	_, startWeek := startDate.ISOWeek()
 
-	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, year, startDate, startDate.AddDate(0, 6, -1), rows, func(currentDate time.Time) int {
+	err := calcPeriod(db, report, allocFunc, year, startDate, startDate.AddDate(0, 6, -1), rows, func(currentDate time.Time) int {
 		_, week := currentDate.ISOWeek()
 		a := week - startWeek
 		b := 53
@@ -256,16 +241,8 @@ func CalculateBiAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse
 }
 
 func CalculateQuarterlyPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, allocFunc AllocationHandlerV2, year, segment int) error {
-	rowPrefix := "CP"
-	cpMeta, metaInfo, err := store.GetMetaInfo(db)
-	if err != nil {
-		return err
-	}
-
-	reportValues := ConvertToMeterMap(report)
-
 	rows := func() ebow.IRange {
-		return db.GetLineRange(rowPrefix,
+		return db.GetLineRange(daySumRowPrefix,
 			fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*3)+1),
 			fmt.Sprintf("%.4d/%.2d/", year, segment*3),
 		)
@@ -274,7 +251,7 @@ func CalculateQuarterlyPeriodV2(db *ebow.BowStorage, report *model.ReportRespons
 	startDate := time.Date(year, time.Month(((segment-1)*3)+1), 1, 0, 0, 0, 0, time.Local)
 	_, startWeek := startDate.ISOWeek()
 
-	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, year, startDate, startDate.AddDate(0, 3, -1), rows, func(currentDate time.Time) int {
+	err := calcPeriod(db, report, allocFunc, year, startDate, startDate.AddDate(0, 3, -1), rows, func(currentDate time.Time) int {
 		_, week := currentDate.ISOWeek()
 		a := week - startWeek
 		b := 52
@@ -284,20 +261,12 @@ func CalculateQuarterlyPeriodV2(db *ebow.BowStorage, report *model.ReportRespons
 }
 
 func CalculateAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, allocFunc AllocationHandlerV2, year int) error {
-	rowPrefix := "CP"
-	cpMeta, metaInfo, err := store.GetMetaInfo(db)
-	if err != nil {
-		return err
-	}
-
-	reportValues := ConvertToMeterMap(report)
-
-	rows := func() ebow.IRange { return db.GetLinePrefix(fmt.Sprintf("%s/%d/", rowPrefix, year)) }
+	rows := func() ebow.IRange { return db.GetLinePrefix(fmt.Sprintf("%s/%d/", daySumRowPrefix, year)) }
 
 	startDate := time.Date(year, time.Month(1), 1, 0, 0, 0, 0, time.Local)
 	startMonth := startDate.Month()
 
-	err = calcPeriod(db, &reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, year, startDate, startDate.AddDate(1, 0, -1), rows, func(currentDate time.Time) int {
+	err := calcPeriod(db, report, allocFunc, year, startDate, startDate.AddDate(1, 0, -1), rows, func(currentDate time.Time) int {
 		month := currentDate.Month()
 		a := int(month - startMonth)
 		b := 12

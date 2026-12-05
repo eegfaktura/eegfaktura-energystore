@@ -14,6 +14,14 @@ this changelog highlights the changes relevant for overview and operations.
   `"summaryOnly": true` builds only the sheet „Summary“, without „Energiedaten“. Without the field the workbook stays
   as before. Caller: eegfaktura-web (roll out energystore first).
 
+### Changed
+
+- **Code quality, December review** (tracking energystore 261205-mm2-3 to -11): one layout for day keys and row
+  prefixes, the dashboard queries and the summary build their consumer once, `calcPeriod` with fewer parameters,
+  `GetDaySums` moved to the test helpers, a guard test for the row decoder, `/daily` stream test split (the heap
+  measurement is skipped with `-short`), `calculation/daily_test.go` split. Stored formats, answers and report
+  values are unchanged.
+
 ### Removed
 
 - **Mail export route `POST /eeg/{ecid}/excel/export/{year}/{month}` removed** (tracking energystore 261205-mm1).

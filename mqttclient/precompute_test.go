@@ -107,8 +107,7 @@ func TestIdleClosePrecomputesDaySums(t *testing.T) {
 	db, err := ebow.OpenStorage(ackTenant, ackEcId)
 	require.NoError(t, err)
 	defer db.Close()
-	sums, err := db.GetDaySums("DAY/0000", "DAY/9999")
-	require.NoError(t, err)
+	sums := testsupport.DaySums(t, db)
 	assert.Len(t, sums, 3, "1 to 3 June")
 	for _, day := range []time.Time{ackDay, ackDay.AddDate(0, 0, 1), ackDay.AddDate(0, 0, 2)} {
 		assert.Contains(t, sums, ebow.DaySumKey(day))

@@ -21,12 +21,21 @@ func daySumStore(t *testing.T) *BowStorage {
 	return db
 }
 
+// daySumsIn returns the day sums EachDaySum reads from first to last, by key.
+func daySumsIn(t *testing.T, db *BowStorage, first, last string) map[string][]byte {
+	t.Helper()
+	sums := map[string][]byte{}
+	require.NoError(t, db.EachDaySum(first, last, func(key string, v []byte) error {
+		sums[key] = append([]byte(nil), v...)
+		return nil
+	}))
+	return sums
+}
+
 func daySumKeys(t *testing.T, db *BowStorage) []string {
 	t.Helper()
-	sums, err := db.GetDaySums("DAY/0000", "DAY/9999")
-	require.NoError(t, err)
 	var keys []string
-	for k := range sums {
+	for k := range daySumsIn(t, db, "DAY/0000", "DAY/9999") {
 		keys = append(keys, k)
 	}
 	return keys
@@ -34,15 +43,15 @@ func daySumKeys(t *testing.T, db *BowStorage) []string {
 
 func TestDaySumKey(t *testing.T) {
 	assert.Equal(t, "DAY/2025/03/09", DaySumKey(time.Date(2025, 3, 9, 23, 45, 0, 0, time.Local)))
+	assert.Equal(t, "CP/2025/03/09/", DayRowPrefix("CP", time.Date(2025, 3, 9, 23, 45, 0, 0, time.Local)))
 }
 
-// GetDaySums reads the keys from first to last, both included, and nothing of the rows.
-func TestGetDaySumsRange(t *testing.T) {
+// EachDaySum reads the keys from first to last, both included, and nothing of the rows.
+func TestEachDaySumRange(t *testing.T) {
 	db := daySumStore(t)
 	require.NoError(t, db.SetLines([]*model.RawSourceLine{{Id: "CP/2025/05/01/00/00/00"}}))
 
-	sums, err := db.GetDaySums("DAY/2025/03/30", "DAY/2025/03/31")
-	require.NoError(t, err)
+	sums := daySumsIn(t, db, "DAY/2025/03/30", "DAY/2025/03/31")
 	assert.Equal(t, map[string][]byte{"DAY/2025/03/30": []byte("DAY/2025/03/30"), "DAY/2025/03/31": []byte("DAY/2025/03/31")}, sums)
 
 	v, err := db.GetDaySum("DAY/2025/04/01")

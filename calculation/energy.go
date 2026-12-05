@@ -95,13 +95,9 @@ func EnergySummary(tenant, ecid string, year, segment int, periodCode string) (i
 		return nil, err
 	}
 
-	if hc, ok := fromHours(c, start, end); ok {
-		err = queryHours(tenant, ecid, hc, start, end)
-	} else {
-		err = (&store.Engine{Consumer: c}).Query(tenant, ecid, start, end)
-	}
-	if err != nil && !errors.Is(err, ebow.ErrNoRows) {
+	r, err := dashboardReport("Energy Summary", c, tenant, ecid, start, end)
+	if err != nil {
 		return nil, err
 	}
-	return (c.(*store.EnergySummary)).GetResult(), nil
+	return r, nil
 }

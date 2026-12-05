@@ -2,7 +2,6 @@ package ebow
 
 import (
 	"bytes"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -17,9 +16,18 @@ import (
 // encodes them; this file only stores them and drops them whenever rows of their day are written.
 const daySumBucket = "daysum"
 
+// dayLayout is the day part jjjj/mm/tt of row ids (CP/jjjj/mm/tt/hh/mm/ss) and of day sum keys.
+const (
+	dayLayout       = "2006/01/02"
+	daySumKeyLayout = "DAY/" + dayLayout
+)
+
 // DaySumKey is the key of the day sum of day (local date): DAY/jjjj/mm/tt.
-func DaySumKey(day time.Time) string {
-	return fmt.Sprintf("DAY/%.4d/%.2d/%.2d", day.Year(), day.Month(), day.Day())
+func DaySumKey(day time.Time) string { return day.Format(daySumKeyLayout) }
+
+// DayRowPrefix is the key prefix of the rows of day (local date): prefix/jjjj/mm/tt/.
+func DayRowPrefix(prefix string, day time.Time) string {
+	return prefix + "/" + day.Format(dayLayout) + "/"
 }
 
 // TryLockWrites takes the lock of LockWrites without waiting. ok is false while an import, an Excel upload
@@ -30,17 +38,6 @@ func (b *BowStorage) TryLockWrites() (unlock func(), ok bool) {
 		return nil, false
 	}
 	return l.Unlock, true
-}
-
-// GetDaySums returns the stored day sums with keys from first to last (both included), by key. It holds the whole
-// range in memory: a helper for tests and inspection; readers use EachDaySum.
-func (b *BowStorage) GetDaySums(first, last string) (map[string][]byte, error) {
-	sums := map[string][]byte{}
-	err := b.EachDaySum(first, last, func(key string, v []byte) error {
-		sums[key] = append([]byte(nil), v...)
-		return nil
-	})
-	return sums, err
 }
 
 // EachDaySum calls fn with every stored day sum with a key from first to last (both included), in key order. v
@@ -115,9 +112,9 @@ func (b *BowStorage) discardDaySums(lines []*model.RawSourceLine) error {
 	seen := map[string]bool{}
 	var keys []string
 	for _, l := range lines {
-		// CP/jjjj/mm/tt/hh/mm/ss -> DAY/jjjj/mm/tt
+		// CP/jjjj/mm/tt/hh/mm/ss -> DAY/jjjj/mm/tt: the day part (dayLayout) of the id taken as text, unparsed
 		if p := strings.SplitN(l.Id, "/", 5); len(p) == 5 {
-			if k := "DAY/" + p[1] + "/" + p[2] + "/" + p[3]; !seen[k] {
+			if k := "DAY/" + strings.Join(p[1:4], "/"); !seen[k] {
 				seen[k] = true
 				keys = append(keys, k)
 				if p[0] == "CP" {
@@ -139,7 +136,7 @@ func (b *BowStorage) discardDaySums(lines []*model.RawSourceLine) error {
 func (b *BowStorage) TakeDiscardedDays() []time.Time {
 	days := make([]time.Time, 0, len(b.discarded))
 	for k := range b.discarded {
-		if day, err := time.ParseInLocation("DAY/2006/01/02", k, time.Local); err == nil {
+		if day, err := time.ParseInLocation(daySumKeyLayout, k, time.Local); err == nil {
 			days = append(days, day)
 		}
 	}

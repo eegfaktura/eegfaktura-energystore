@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
 
+	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/model"
 	"at.ourproject/energystore/store/ebow"
 )
@@ -64,9 +65,7 @@ func periodReport(t *testing.T, db *ebow.BowStorage, code byte, year, segment in
 
 func storedDaySums(t *testing.T, db *ebow.BowStorage) int {
 	t.Helper()
-	sums, err := db.GetDaySums("DAY/0000", "DAY/9999")
-	require.NoError(t, err)
-	return len(sums)
+	return len(testsupport.DaySums(t, db))
 }
 
 // Criterion 1: the golden report (without its time windows, which take the rows) from an empty and from a

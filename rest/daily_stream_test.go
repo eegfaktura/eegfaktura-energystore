@@ -42,11 +42,13 @@ func dailyMeters(n int) string {
 	return b.String()
 }
 
-// heapWriter is a ResponseWriter that keeps the (gzipped) body and, every few writes, the live heap after a GC.
+// heapWriter is a ResponseWriter that keeps the (gzipped) body and, with sample set, every few writes the live
+// heap after a GC.
 type heapWriter struct {
 	header       http.Header
 	body         bytes.Buffer
 	writes       int
+	sample       bool
 	peak         uint64
 	encodedFirst int64 // meter entries encoded when the first data past the gzip header arrived; -1 before
 	encoded      *atomic.Int64
@@ -55,7 +57,7 @@ type heapWriter struct {
 func (w *heapWriter) Header() http.Header { return w.header }
 func (w *heapWriter) WriteHeader(int)     {}
 func (w *heapWriter) Write(b []byte) (int, error) {
-	if w.writes++; w.writes%20 == 0 {
+	if w.writes++; w.sample && w.writes%20 == 0 {
 		w.peak = max(w.peak, liveHeap())
 	}
 	n, err := w.body.Write(b)
@@ -72,12 +74,12 @@ func liveHeap() uint64 {
 	return m.HeapAlloc
 }
 
-// 5,000 meter entries over a year (1,825,000 meter days, about 33 MB of JSON) through the gzip of the server:
-// the first bytes leave before the last entry is computed, and the live heap stays far below the answer. Built
-// in memory as before, the answer took about 1 kB of heap per meter day, here about 1.8 GB.
-func TestDailyStreamsWithBoundedMemory(t *testing.T) {
+// streamDaily sends a /daily request for n entries over a year through the gzip of the server and checks the
+// answer: the first bytes leave before half of the entries are encoded, and the body decodes to n equal entries.
+// It returns the writer and the size of the JSON answer; with sampleHeap the writer samples the live heap, and
+// before is the live heap before the call.
+func streamDaily(t *testing.T, n int, sampleHeap bool) (w *heapWriter, answer int64, before uint64) {
 	seed(t)
-	const n = 5000
 	var encoded atomic.Int64
 	var size atomic.Int64
 	rest.SetDailyEncode(t, func(v *model.DailyMeterValues) ([]byte, error) {
@@ -91,29 +93,46 @@ func TestDailyStreamsWithBoundedMemory(t *testing.T) {
 	for k, v := range withGzip(appHeader()) {
 		req.Header.Set(k, v)
 	}
-	w := &heapWriter{header: http.Header{}, encoded: &encoded, encodedFirst: -1}
-	before := liveHeap()
+	w = &heapWriter{header: http.Header{}, encoded: &encoded, encodedFirst: -1, sample: sampleHeap}
+	if sampleHeap {
+		before = liveHeap()
+	}
 	h.ServeHTTP(w, req)
 
 	assert.Equal(t, "application/json", w.header.Get("Content-Type"))
 	assert.Equal(t, "gzip", w.header.Get("Content-Encoding"))
 	assert.Less(t, w.encodedFirst, int64(n/2), "gzip passes the answer on while it is written")
 	assert.GreaterOrEqual(t, w.encodedFirst, int64(0))
-	answer := size.Load()
-	require.Greater(t, answer, int64(30<<20))
-	growth := int64(w.peak) - int64(before)
-	t.Logf("answer %d MB JSON, %d KB gzipped in %d writes, live heap growth at most %d KB",
-		answer>>20, w.body.Len()>>10, w.writes, growth>>10)
-	// constant parts: the gzip writer, the request, the gzipped body kept here (about 3 MB together)
-	assert.Less(t, growth, answer/4, "the live heap does not grow with the answer")
 
-	zr, err := gzip.NewReader(&w.body)
+	zr, err := gzip.NewReader(bytes.NewReader(w.body.Bytes()))
 	require.NoError(t, err)
 	var got model.DailyAnswer
 	require.NoError(t, json.NewDecoder(zr).Decode(&got))
 	require.Len(t, got.Meters, n)
 	assert.Equal(t, got.Meters[0], got.Meters[n-1])
 	assert.Len(t, got.Meters[0].Columns.Consumption.Value, 365)
+	return w, size.Load(), before
+}
+
+// 500 meter entries over a year: the answer leaves while it is written and decodes completely.
+func TestDailyStreams(t *testing.T) {
+	streamDaily(t, 500, false)
+}
+
+// 5,000 meter entries over a year (1,825,000 meter days, about 33 MB of JSON): the live heap stays far below the
+// answer. Built in memory as before, the answer took about 1 kB of heap per meter day, here about 1.8 GB. Slow
+// (a GC every 20 writes): skipped with -short.
+func TestDailyStreamsWithBoundedMemory(t *testing.T) {
+	if testing.Short() {
+		t.Skip("5,000 entries with a GC every 20 writes: not with -short")
+	}
+	w, answer, before := streamDaily(t, 5000, true)
+	require.Greater(t, answer, int64(30<<20))
+	growth := int64(w.peak) - int64(before)
+	t.Logf("answer %d MB JSON, %d KB gzipped in %d writes, live heap growth at most %d KB",
+		answer>>20, w.body.Len()>>10, w.writes, growth>>10)
+	// constant parts: the gzip writer, the request, the gzipped body kept here (about 3 MB together)
+	assert.Less(t, growth, answer/4, "the live heap does not grow with the answer")
 }
 
 // An error after the first byte (here: the encoding of entry 150 of 200) is logged without values and breaks the
