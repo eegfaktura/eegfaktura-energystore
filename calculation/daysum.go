@@ -304,22 +304,27 @@ func daySumScope(sums []*daySum, metaInfo *model.CounterPointMetaInfo, startDay 
 	return dayCb(day, results, nil)
 }
 
-// calcPeriod runs the report of one period, first..last, from the day sums or, with time windows (ZVT), the
-// switch off, a segment outside the year or no meta record (no data ever imported), from the rows as before.
-func calcPeriod(db *ebow.BowStorage, reportValues *reportValues, allocFunc AllocationHandlerV2,
-	cpMeta map[string]*model.CounterPointMeta, metaInfo *model.CounterPointMetaInfo, rowPrefix string, year int,
+// calcPeriod runs the report of one period of year, first..last, from the day sums or, with time windows (ZVT),
+// the switch off, a segment outside the year or no meta record (no data ever imported), from the CP rows of
+// rows() as before.
+func calcPeriod(db *ebow.BowStorage, report *model.ReportResponse, allocFunc AllocationHandlerV2, year int,
 	first, last time.Time, rows func() ebow.IRange, switchIntermediate func(time.Time) int) error {
+	cpMeta, metaInfo, err := store.GetMetaInfo(db)
+	if err != nil {
+		return err
+	}
+	reportValues := ConvertToMeterMap(report)
 	if first.Year() == year && len(cpMeta) > 0 && len(distinctWindowRanges(reportValues.meters)) == 0 &&
 		daySumsEnabled() {
 		sums, err := loadDaySums(db, allocFunc, first, last, decodeDaySum, nil)
 		if err != nil {
 			return err
 		}
-		return participantReport(reportValues, cpMeta, switchIntermediate, func(dayCb dayCallback) error {
+		return participantReport(&reportValues, cpMeta, switchIntermediate, func(dayCb dayCallback) error {
 			return daySumScope(sums, metaInfo, first, dayCb)
 		})
 	}
 	iter := rows()
 	defer iter.Close()
-	return calcParticipantReport(iter, reportValues, allocFunc, cpMeta, metaInfo, rowPrefix, first, switchIntermediate)
+	return calcParticipantReport(iter, &reportValues, allocFunc, cpMeta, metaInfo, daySumRowPrefix, first, switchIntermediate)
 }
