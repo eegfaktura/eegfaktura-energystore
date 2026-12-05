@@ -14,6 +14,22 @@ this changelog highlights the changes relevant for overview and operations.
   `"summaryOnly": true` builds only the sheet „Summary“, without „Energiedaten“. Without the field the workbook stays
   as before. Caller: eegfaktura-web (roll out energystore first).
 
+### Fixed
+
+- **`estore move` refuses a producer** (tracking energystore 261205-mm4). Before, the command copied no rows for a
+  producer but still flipped its direction in `cpmeta/0`. It now stops with an error before anything is written;
+  moving a producer to a consumer is not supported.
+- **`estore move` moves the quality values of a consumer completely** (tracking energystore 261205-mm6, pre-existing).
+  The consumer quality values (QoV) were cut with the length of the already shortened value list, so they stayed
+  behind in the row; they are now cut with their own length.
+- **A failed or refused MQTT subscription is retried and logged** (tracking energystore 261205-mm5). Before, a failed
+  subscribe was only logged once and the service ran without importing. The subscription now runs in the background
+  and is retried (pause 1 s, doubling, at most 1 min) until it succeeds, also when the broker refuses it (SUBACK 0x80,
+  which paho reports without an error), and is made again after every reconnect (a broker without the persistent
+  session has none). While it is inactive the service logs an ERROR „import subscription inactive“ per attempt
+  (`event.action` `mqtt.subscribe.inactive`). `/readyz` does not depend on it: reports, dashboard and exports stay
+  available. Reconnect behaviour of the MQTT client is unchanged.
+
 ### Changed
 
 - **Code quality, December review** (tracking energystore 261205-mm2-3 to -11): one layout for day keys and row

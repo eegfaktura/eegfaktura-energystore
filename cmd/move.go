@@ -42,6 +42,10 @@ func handleMove(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Moving a producer would copy no rows but still flip the direction in cpmeta/0 (tracking energystore 261205-mm4).
+	if sourceMeta.Dir != model.CONSUMER_DIRECTION {
+		return fmt.Errorf("meter %s is not a consumer: moving a producer is not supported, nothing was changed", meter)
+	}
 	targetMeta, err := getTargetMeta(db, meter, sourceMeta)
 	if err != nil {
 		return err
@@ -96,7 +100,7 @@ func moveToProducer(line model.RawSourceLine, sourceIdx, targetIdx int) *model.R
 	targetLine.QoVProducers = utils.InsertInt(targetLine.QoVProducers, _targetIdx, line.QoVConsumers[_sourceIdx])
 	targetLine.QoVProducers = utils.InsertInt(targetLine.QoVProducers, _targetIdx+1, line.QoVConsumers[_sourceIdx+1])
 
-	targetLine.QoVConsumers = append(targetLine.QoVConsumers[:_sourceIdx], targetLine.QoVConsumers[MinOf(_sourceIdx+3, len(targetLine.Consumers)):]...)
+	targetLine.QoVConsumers = append(targetLine.QoVConsumers[:_sourceIdx], targetLine.QoVConsumers[MinOf(_sourceIdx+3, len(line.QoVConsumers)):]...)
 
 	//resetQoV(targetLine.QoVConsumers, _sourceIdx)
 	//resetQoV(targetLine.QoVConsumers, _sourceIdx+1)

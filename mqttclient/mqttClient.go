@@ -3,11 +3,14 @@ package mqttclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
+	"at.ourproject/energystore/internal/logging"
 	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/model"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -28,12 +31,37 @@ type MQTTStreamer struct {
 	client   mqtt.Client
 	outbound chan energyHistory
 	mutex    sync.Mutex
+
+	// the subscription to restore after a reconnect (a broker without our persistent session has none);
+	// subCancel stops the running subscribe loop, so only one runs at a time
+	subMu     sync.Mutex
+	subCtx    context.Context
+	subTopic  string
+	subCB     mqtt.MessageHandler
+	subCancel context.CancelFunc
 }
 
-func NewMqttStreamer() (*MQTTStreamer, error) {
-	client := mqtt.NewClient(clientOptions())
+const (
+	subscribeRetryMin = time.Second
+	subscribeRetryMax = time.Minute
+)
 
-	return &MQTTStreamer{client: client}, nil
+func NewMqttStreamer() (*MQTTStreamer, error) {
+	opts := clientOptions()
+	m := &MQTTStreamer{}
+	m.hookConnection(opts)
+	m.client = mqtt.NewClient(opts)
+
+	return m, nil
+}
+
+// hookConnection subscribes again on every connect (a broker without our persistent session has no subscription).
+func (m *MQTTStreamer) hookConnection(opts *mqtt.ClientOptions) {
+	connected := opts.OnConnect
+	opts.OnConnect = func(c mqtt.Client) {
+		connected(c)
+		m.resubscribe()
+	}
 }
 
 func clientOptions() *mqtt.ClientOptions {
@@ -99,12 +127,63 @@ func (m *MQTTStreamer) AddRoutes(routes ...MqttRoutes) {
 	}
 }
 
+// SubscribeTopic subscribes in the background and retries a failed or refused subscription (doubling pause, at most
+// subscribeRetryMax) until it succeeds or ctx ends. After a reconnect it subscribes again (OnConnect).
 func (m *MQTTStreamer) SubscribeTopic(ctx context.Context, topic string, callback mqtt.MessageHandler) {
-	brokerQos := viper.GetInt("mqtt.qos")
-	s := m.client.Subscribe(topic, byte(brokerQos), callback)
+	m.subMu.Lock()
+	m.subCtx, m.subTopic, m.subCB = ctx, topic, callback
+	m.subMu.Unlock()
+	m.resubscribe()
+}
+
+// resubscribe starts the subscribe loop for the topic of SubscribeTopic, replacing a running one.
+func (m *MQTTStreamer) resubscribe() {
+	m.subMu.Lock()
+	defer m.subMu.Unlock()
+	if m.subCtx == nil {
+		return
+	}
+	if m.subCancel != nil {
+		m.subCancel()
+	}
+	ctx, cancel := context.WithCancel(m.subCtx)
+	m.subCancel = cancel
+	go m.subscribeUntilDone(ctx, m.subTopic, m.subCB, time.After)
+}
+
+// subscribeError is the error of a subscription: the token's, or the broker's refusal (SUBACK 0x80), which paho
+// reports only in the result.
+func subscribeError(s mqtt.Token, topic string) error {
 	s.Wait()
 	if err := s.Error(); err != nil {
-		glog.Error(err)
+		return err
+	}
+	if r, ok := s.(interface{ Result() map[string]byte }); ok && r.Result()[topic] == 0x80 {
+		return errors.New("subscription refused by the broker (SUBACK 0x80)")
+	}
+	return nil
+}
+
+func (m *MQTTStreamer) subscribeUntilDone(ctx context.Context, topic string, callback mqtt.MessageHandler, after func(time.Duration) <-chan time.Time) {
+	brokerQos := viper.GetInt("mqtt.qos")
+	pause := subscribeRetryMin
+	for {
+		err := subscribeError(m.client.Subscribe(topic, byte(brokerQos), callback), topic)
+		// a loop replaced by resubscribe ends without logging: its failure says nothing about the new subscription
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		logging.Event(ctx, slog.LevelError, "mqtt.subscribe.inactive", "import subscription inactive",
+			slog.String("topic", topic), slog.String("retry_in", pause.String()), slog.String("error.message", err.Error()))
+		select {
+		case <-ctx.Done():
+			return
+		case <-after(pause):
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		pause = min(pause*2, subscribeRetryMax)
 	}
 }
 
