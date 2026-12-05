@@ -211,18 +211,18 @@ func calcDailyScope(iter ValueIterator, allocFunc AllocationHandlerV2, metaInfo 
 }
 
 func CalculateMonthlyPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, allocFunc AllocationHandlerV2, year, segment int) error {
-	rowPrefix := "CP"
 	startDate := time.Date(year, time.Month(segment), 1, 0, 0, 0, 0, time.Local)
-	rows := func() ebow.IRange { return db.GetLinePrefix(fmt.Sprintf("%s/%d/%.2d/", rowPrefix, year, segment)) }
+	rows := func() ebow.IRange {
+		return db.GetLinePrefix(fmt.Sprintf("%s/%d/%.2d/", daySumRowPrefix, year, segment))
+	}
 	return calcPeriod(db, report, allocFunc, year, startDate, startDate.AddDate(0, 1, -1), rows, func(currentDate time.Time) int {
 		return currentDate.Day()
 	})
 }
 
 func CalculateBiAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, allocFunc AllocationHandlerV2, year, segment int) error {
-	rowPrefix := "CP"
 	rows := func() ebow.IRange {
-		return db.GetLineRange(rowPrefix,
+		return db.GetLineRange(daySumRowPrefix,
 			fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*6)+1),
 			fmt.Sprintf("%.4d/%.2d/", year, segment*6),
 		)
@@ -241,9 +241,8 @@ func CalculateBiAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse
 }
 
 func CalculateQuarterlyPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, allocFunc AllocationHandlerV2, year, segment int) error {
-	rowPrefix := "CP"
 	rows := func() ebow.IRange {
-		return db.GetLineRange(rowPrefix,
+		return db.GetLineRange(daySumRowPrefix,
 			fmt.Sprintf("%.4d/%.2d/", year, ((segment-1)*3)+1),
 			fmt.Sprintf("%.4d/%.2d/", year, segment*3),
 		)
@@ -262,8 +261,7 @@ func CalculateQuarterlyPeriodV2(db *ebow.BowStorage, report *model.ReportRespons
 }
 
 func CalculateAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, allocFunc AllocationHandlerV2, year int) error {
-	rowPrefix := "CP"
-	rows := func() ebow.IRange { return db.GetLinePrefix(fmt.Sprintf("%s/%d/", rowPrefix, year)) }
+	rows := func() ebow.IRange { return db.GetLinePrefix(fmt.Sprintf("%s/%d/", daySumRowPrefix, year)) }
 
 	startDate := time.Date(year, time.Month(1), 1, 0, 0, 0, 0, time.Local)
 	startMonth := startDate.Month()

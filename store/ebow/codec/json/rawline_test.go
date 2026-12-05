@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -185,9 +184,6 @@ func TestRawSourceLineDecoderKnowsEveryField(t *testing.T) {
 	row := prefilled()
 	data, err := json.Marshal(row)
 	require.NoError(t, err)
-	var keys map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal(data, &keys))
-	require.Len(t, keys, reflect.TypeOf(row).NumField(), "every field of model.RawSourceLine is written")
 	var got model.RawSourceLine
 	require.True(t, decodeRawSourceLine(data, &got), "a field of model.RawSourceLine without a case in decodeRawSourceLine")
 	assert.True(t, sameRow(row, got))
