@@ -64,8 +64,9 @@ type route struct {
 
 func ms(t time.Time) int64 { return t.UnixMilli() }
 
-// routes lists all 19 entry points (15 ProtectApp, 2 ProtectApi, 2 GraphQL fields), counted on
-// 2026-10-02 (m02); billing-check (#73) added 2026-10-21, daily (platform#289) 2026-11-30. TestRouteWalkGuard fails when the router has a route this list lacks.
+// routes lists all 18 entry points (14 ProtectApp, 2 ProtectApi, 2 GraphQL fields), counted on
+// 2026-10-02 (m02); billing-check (#73) added 2026-10-21, daily (platform#289) 2026-11-30, mail export removed
+// 2026-12-05 (261205-mm1). TestRouteWalkGuard fails when the router has a route this list lacks.
 func routes() []route {
 	start, end := ms(day), ms(day.Add(23*time.Hour+45*time.Minute))
 	window := fmt.Sprintf(`{"start":%d,"end":%d}`, start, end)
