@@ -34,9 +34,7 @@ func setDaySums(t *testing.T, on bool) {
 // rowStore opens a store under t.TempDir() with the meta record of cps and the lines.
 func rowStore(t *testing.T, lines []*model.RawSourceLine, cps ...*model.CounterPointMeta) *ebow.BowStorage {
 	t.Helper()
-	db, err := ebow.OpenStorageTest("TE100289", "RC100289", t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(db.CloseTestDriver)
+	db := testsupport.TempStore(t, "TE100289", "RC100289")
 	require.NoError(t, db.SetMeta(&model.RawSourceMeta{Id: "cpmeta/0", CounterPoints: cps, NumberOfMetering: len(cps)}))
 	require.NoError(t, db.SetLines(lines))
 	return db

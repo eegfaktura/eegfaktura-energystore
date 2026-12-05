@@ -1,8 +1,8 @@
 package excel
 
 import (
+	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/model"
-	"at.ourproject/energystore/store/ebow"
 	"context"
 	"fmt"
 	"github.com/stretchr/testify/require"
@@ -10,9 +10,7 @@ import (
 )
 
 func TestImportExcelEnergyFile(t *testing.T) {
-	db, err := ebow.OpenStorageTest("dashboard", "ecid", t.TempDir())
-	require.Nil(t, err)
-	defer db.CloseTestDriver()
+	db := testsupport.TempStore(t, "dash", "ecid")
 
 	excelFile, err := OpenExceFile("../test/221220 Testdaten Energiegemeinschaft 04-10 bis 18-12.xlsx")
 	require.NoError(t, err)
@@ -47,9 +45,7 @@ func TestImportExcelEnergyFile(t *testing.T) {
 func TestBuildMatixMetaStruct(t *testing.T) {
 
 	t.Run("Initiate Meta Struct", func(t *testing.T) {
-		db, err := ebow.OpenStorageTest("excelsource1", "ecid", t.TempDir())
-		require.NoError(t, err)
-		defer db.CloseTestDriver()
+		db := testsupport.TempStore(t, "excelsr1", "ecid")
 
 		header := excelHeader{
 			meteringPointId: map[int]string{
@@ -197,9 +193,7 @@ func TestBuildMatixMetaStruct(t *testing.T) {
 	})
 
 	t.Run("Check MetaStruct", func(t *testing.T) {
-		db, err := ebow.OpenStorageTest("excelsource2", "ecid", t.TempDir())
-		require.NoError(t, err)
-		defer db.CloseTestDriver()
+		db := testsupport.TempStore(t, "excelsr2", "ecid")
 		header := excelHeader{
 			meteringPointId: map[int]string{
 				0:  "AT0030000000000000000000000000015", // 0
@@ -357,9 +351,7 @@ func TestBuildMatixMetaStruct(t *testing.T) {
 	})
 
 	t.Run("Initiate Metadata with 32 consumers and 1 producer", func(t *testing.T) {
-		db, err := ebow.OpenStorageTest("excelsource3", "ecid", t.TempDir())
-		require.NoError(t, err)
-		defer db.CloseTestDriver()
+		db := testsupport.TempStore(t, "excelsr3", "ecid")
 		header := excelHeader{
 			meteringPointId: map[int]string{
 				0:  "AT003000000000000000000Zaehlpkt01",
@@ -629,9 +621,7 @@ func TestBuildMatixMetaStruct(t *testing.T) {
 	})
 
 	t.Run("Initiate Metadata extended MM field", func(t *testing.T) {
-		db, err := ebow.OpenStorageTest("excelsource3", "ecid", t.TempDir())
-		require.NoError(t, err)
-		defer db.CloseTestDriver()
+		db := testsupport.TempStore(t, "excelsr3", "ecid")
 		header := excelHeader{
 			meteringPointId: map[int]string{
 				0:  "AT003000000000000000000Zaehlpkt01",

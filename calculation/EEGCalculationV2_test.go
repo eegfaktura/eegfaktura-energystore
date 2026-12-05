@@ -2,8 +2,8 @@ package calculation
 
 import (
 	"at.ourproject/energystore/excel"
+	"at.ourproject/energystore/internal/testsupport"
 	model "at.ourproject/energystore/model"
-	"at.ourproject/energystore/store/ebow"
 	"at.ourproject/energystore/utils"
 	"context"
 	"encoding/json"
@@ -16,9 +16,7 @@ import (
 
 func TestCalculateBiAnnualParticipantReport(t *testing.T) {
 
-	db, err := ebow.OpenStorageTest("excelsource", "ecid", t.TempDir())
-	require.NoError(t, err)
-	defer db.CloseTestDriver()
+	db := testsupport.TempStore(t, "excelsrc", "ecid")
 
 	excelFile, err := excel.OpenExceFile("../test/zaehlpunkte-beispieldatei.xlsx")
 	require.NoError(t, err)

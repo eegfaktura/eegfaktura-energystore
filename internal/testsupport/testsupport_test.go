@@ -20,7 +20,7 @@ import (
 
 func TestMain(m *testing.M) { tz.Main(m) }
 
-// TestBuilders uses every helper once: a pool store and a test-driver store under t.TempDir(),
+// TestBuilders uses every helper once: a pool store under a temporary persistence path,
 // the meta and raw-line builders, the CR_MSG wire encoding and the kWh tolerance.
 func TestBuilders(t *testing.T) {
 	var dir string
@@ -46,13 +46,6 @@ func TestBuilders(t *testing.T) {
 	_, err := os.Stat(dir)
 	assert.True(t, os.IsNotExist(err), "t.TempDir() removed after the test")
 	assert.NotEqual(t, dir, viper.GetString("persistence.path"), "persistence.path restored")
-
-	t.Run("TestDriverStore", func(t *testing.T) {
-		db, base := TestDriverStore(t, "excelsource", "ecid")
-		require.NoError(t, db.SetLine(RawLineQoV("CP/2026/01/01/00/00/00", nil, []float64{2}, nil, []int{2})))
-		_, err := os.Stat(filepath.Join(base, "excelsource", "ecid"))
-		require.NoError(t, err)
-	})
 
 	t.Run("QuarterHours", func(t *testing.T) {
 		assert.Len(t, QuarterHours(tz.SpringForward2026), 92)

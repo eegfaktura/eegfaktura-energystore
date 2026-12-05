@@ -299,7 +299,7 @@ func TestNewMqttEnergyImporter(t *testing.T) {
 
 func TestImportRawdataStore(t *testing.T) {
 
-	dir := testsupport.UseTempPersistence(t)
+	testsupport.UseTempPersistence(t)
 
 	jsonRaw, err := os.ReadFile("../test/energy-response-new-text.json")
 	require.NoError(t, err)
@@ -321,7 +321,7 @@ func TestImportRawdataStore(t *testing.T) {
 
 	importer.Close()
 
-	db, err := ebow.OpenStorageTest("te100190", "AT00400000000RC101590000000400111", dir)
+	db, err := ebow.OpenStorage("te100190", "AT00400000000RC101590000000400111")
 	require.NoError(t, err)
 
 	meta, err := db.GetMeta("cpmeta/0")
@@ -338,7 +338,7 @@ func TestImportRawdataStore(t *testing.T) {
 		lines = append(lines, &_line)
 	}
 	it.Close()
-	db.CloseTestDriver()
+	db.Close()
 
 	require.Equal(t, 24*4, len(lines)) // one hour is missing from the test source file
 

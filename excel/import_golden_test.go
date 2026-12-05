@@ -9,8 +9,8 @@ import (
 	"sort"
 	"testing"
 
+	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/model"
-	"at.ourproject/energystore/store/ebow"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,9 +34,7 @@ func TestImportStoresWhatItStored(t *testing.T) {
 		"ShortTest-EnergiedatenExtention",
 	} {
 		t.Run(name, func(t *testing.T) {
-			db, err := ebow.OpenStorageTest("golden", "ecid", t.TempDir())
-			require.NoError(t, err)
-			defer db.CloseTestDriver()
+			db := testsupport.TempStore(t, "golden", "ecid")
 
 			f, err := OpenExceFile("../test/" + name + ".xlsx")
 			require.NoError(t, err)
