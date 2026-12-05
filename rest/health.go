@@ -2,7 +2,6 @@ package rest
 
 import (
 	"net/http"
-	"sync/atomic"
 
 	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/store/ebow"
@@ -14,21 +13,10 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 	respondPlain(w, http.StatusOK, "ok")
 }
 
-var extraReadyCheck atomic.Pointer[func() error]
-
-// SetReadyCheck adds a check to /readyz (server.go: the MQTT import subscription is active).
-func SetReadyCheck(check func() error) {
-	extraReadyCheck.Store(&check)
-}
-
-// readyz is the readiness probe: 200 while the Badger store can serve requests (ebow.Ready) and the
-// extra check passes, else 503. The reason goes to the log only, never into the body.
+// readyz is the readiness probe: 200 while the Badger store can serve requests (ebow.Ready), else
+// 503. The reason goes to the log only, never into the body.
 func readyz(w http.ResponseWriter, _ *http.Request) {
-	err := ebow.Ready()
-	if c := extraReadyCheck.Load(); err == nil && c != nil {
-		err = (*c)()
-	}
-	if err != nil {
+	if err := ebow.Ready(); err != nil {
 		glog.Warningf("readyz: not ready: %v", err)
 		respondPlain(w, http.StatusServiceUnavailable, "unavailable")
 		return
