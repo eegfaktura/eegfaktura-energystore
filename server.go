@@ -157,10 +157,7 @@ func main() {
 }
 
 func SetupMqttDispatcher(ctx context.Context) *mqttclient.TopicDispatcher {
-	streamer, err := mqttclient.NewMqttStreamer()
-	if err != nil {
-		panic(err)
-	}
+	streamer := mqttclient.NewMqttStreamer()
 
 	energyTopicPrefix := viper.GetString("mqtt.energySubscriptionTopic")
 	dispatcher := mqttclient.NewTopicDispatcher(ctx, energyTopicPrefix, streamer)
