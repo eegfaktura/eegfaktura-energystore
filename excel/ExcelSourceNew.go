@@ -110,7 +110,6 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 					rawData, visited := rowIdVisited[rawDataId]
 					if !visited {
 						rawData = &model.RawSourceLine{Consumers: []float64{}, Producers: []float64{}, QoVConsumers: []int{}, QoVProducers: []int{}}
-						//rawData.Id = fmt.Sprintf("CP/%d/%.2d/%.2d/%.2d/%.2d/%.2d", y, m, d, hh, mm, ss)
 						rawData.Id = rawDataId
 						_ = db.GetLine(rawData)
 					}
