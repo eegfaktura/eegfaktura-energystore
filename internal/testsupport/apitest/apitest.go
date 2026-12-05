@@ -1,7 +1,7 @@
 // Package apitest builds the HTTP surface of the service for tests (M2, reused by M6): the REST
 // router plus /query (GraphQL) wired exactly as server.go does, tokens from the in-process fake
 // Keycloak (fakeoidc, which must initialise before middleware — see its package comment) and
-// loopback gRPC fakes for the mail server and the backend's master data.
+// a loopback gRPC fake for the backend's master data.
 package apitest
 
 import (
