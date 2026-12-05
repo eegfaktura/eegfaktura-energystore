@@ -16,14 +16,11 @@ this changelog highlights the changes relevant for overview and operations.
 
 ### Changed
 
-- **Code quality, December review** (tracking energystore 261205-mm2-2 to -11): one decode path for a stored day
-  sum (`/daily` decodes the full entry and keeps only the requested metering points), one layout for day keys
-  and row prefixes, the dashboard queries and the summary build their consumer once, `calcPeriod` with fewer
-  parameters, `GetDaySums` moved to the test helpers, a guard test for the row decoder, `/daily` stream test split
-  (the heap measurement is skipped with `-short`), `calculation/daily_test.go` split. Stored formats, answers and
-  report values are unchanged. `/daily` over a year of 2,500 metering points (benchmark): time the same or lower,
-  live heap unchanged; for one metering point a call allocates about 29 MB instead of 2 MB (short-lived, one
-  stored entry at a time).
+- **Code quality, December review** (tracking energystore 261205-mm2-3 to -11): one layout for day keys and row
+  prefixes, the dashboard queries and the summary build their consumer once, `calcPeriod` with fewer parameters,
+  `GetDaySums` moved to the test helpers, a guard test for the row decoder, `/daily` stream test split (the heap
+  measurement is skipped with `-short`), `calculation/daily_test.go` split. Stored formats, answers and report
+  values are unchanged.
 
 ### Removed
 
