@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"at.ourproject/energystore/internal/logging"
@@ -33,9 +32,6 @@ type MQTTStreamer struct {
 	outbound chan energyHistory
 	mutex    sync.Mutex
 
-	// subscribed is true while the import subscription is active (tracking energystore 261205-mm5).
-	subscribed atomic.Bool
-
 	// the subscription to restore after a reconnect (a broker without our persistent session has none);
 	// subCancel stops the running subscribe loop, so only one runs at a time
 	subMu     sync.Mutex
@@ -59,13 +55,9 @@ func NewMqttStreamer() (*MQTTStreamer, error) {
 	return m, nil
 }
 
-// hookConnection ties the subscription to the connection: not active after a loss, subscribed again on connect.
+// hookConnection subscribes again on every connect (a broker without our persistent session has no subscription).
 func (m *MQTTStreamer) hookConnection(opts *mqtt.ClientOptions) {
-	connectionLost, connected := opts.OnConnectionLost, opts.OnConnect
-	opts.OnConnectionLost = func(c mqtt.Client, err error) {
-		m.subscribed.Store(false)
-		connectionLost(c, err)
-	}
+	connected := opts.OnConnect
 	opts.OnConnect = func(c mqtt.Client) {
 		connected(c)
 		m.resubscribe()
@@ -135,11 +127,6 @@ func (m *MQTTStreamer) AddRoutes(routes ...MqttRoutes) {
 	}
 }
 
-// Subscribed reports whether the subscription of SubscribeTopic is active.
-func (m *MQTTStreamer) Subscribed() bool {
-	return m.subscribed.Load()
-}
-
 // SubscribeTopic subscribes in the background and retries a failed or refused subscription (doubling pause, at most
 // subscribeRetryMax) until it succeeds or ctx ends. After a reconnect it subscribes again (OnConnect).
 func (m *MQTTStreamer) SubscribeTopic(ctx context.Context, topic string, callback mqtt.MessageHandler) {
@@ -182,17 +169,19 @@ func (m *MQTTStreamer) subscribeUntilDone(ctx context.Context, topic string, cal
 	pause := subscribeRetryMin
 	for {
 		err := subscribeError(m.client.Subscribe(topic, byte(brokerQos), callback), topic)
-		if err == nil {
-			m.subscribed.Store(true)
+		// a loop replaced by resubscribe ends without logging: its failure says nothing about the new subscription
+		if err == nil || ctx.Err() != nil {
 			return
 		}
-		m.subscribed.Store(false)
 		logging.Event(ctx, slog.LevelError, "mqtt.subscribe.inactive", "import subscription inactive",
 			slog.String("topic", topic), slog.String("retry_in", pause.String()), slog.String("error.message", err.Error()))
 		select {
 		case <-ctx.Done():
 			return
 		case <-after(pause):
+		}
+		if ctx.Err() != nil {
+			return
 		}
 		pause = min(pause*2, subscribeRetryMax)
 	}
