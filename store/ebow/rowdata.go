@@ -29,6 +29,14 @@ func ClosePool() {
 	connectionPool.Close()
 }
 
+// ResetPool closes every store of the pool and replaces it with a new, open one of the production size. For tests:
+// ClosePool is one-way, but tests need a fresh pool per temporary persistence path, because the pool caches stores
+// by tenant/ecId, not by path, for as long as a handle is out.
+func ResetPool() {
+	connectionPool.Close()
+	connectionPool = NewPool(20)
+}
+
 // Prevent multiple goroutines from accessing the same resource at the same time (forces turn taking)
 type Turns struct {
 	mu sync.Mutex
