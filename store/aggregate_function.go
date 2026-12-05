@@ -67,7 +67,7 @@ func parseArgument(arg string) (AddCacheTimeFunc, error) {
 		}
 		return AddDate(0, int(v), 0), nil
 	default:
-		return nil, errors.New(fmt.Sprintf("detect wrong duration. Got '%s'. Expected (h..Hour, d..Day)", string(d)))
+		return nil, fmt.Errorf("detect wrong duration. Got '%s'. Expected (h..Hour, d..Day)", string(d))
 	}
 }
 

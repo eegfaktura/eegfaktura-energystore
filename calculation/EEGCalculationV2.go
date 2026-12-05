@@ -3,7 +3,6 @@ package calculation
 import (
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"sort"
 	"time"
@@ -235,7 +234,7 @@ func CalculateBiAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse
 		_, week := currentDate.ISOWeek()
 		a := week - startWeek
 		b := 53
-		return int(math.Max(float64((a%b+b)%b), 1))
+		return max((a%b+b)%b, 1)
 	})
 	return err
 }
@@ -255,7 +254,7 @@ func CalculateQuarterlyPeriodV2(db *ebow.BowStorage, report *model.ReportRespons
 		_, week := currentDate.ISOWeek()
 		a := week - startWeek
 		b := 52
-		return int(math.Max(float64((a%b+b)%b), 1))
+		return max((a%b+b)%b, 1)
 	})
 	return err
 }
@@ -270,7 +269,7 @@ func CalculateAnnualPeriodV2(db *ebow.BowStorage, report *model.ReportResponse, 
 		month := currentDate.Month()
 		a := int(month - startMonth)
 		b := 12
-		return int(math.Max(float64((a%b+b)%b)+1, 1))
+		return max((a%b+b)%b+1, 1)
 	})
 	return err
 }

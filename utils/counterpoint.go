@@ -2,7 +2,6 @@ package utils
 
 import (
 	"at.ourproject/energystore/model"
-	"math"
 	"strings"
 )
 
@@ -115,8 +114,8 @@ func CountConsumerProducer(meta []*model.CounterPointMeta) (int, int) {
 }
 
 func ConvertLineToMatrix(line *model.RawSourceLine) (*model.Matrix, *model.Matrix) {
-	lenConsumers := int(math.Max(float64(len(line.Consumers)-1), 1))
-	lenProducers := int(math.Max(float64(len(line.Producers)-1), 1))
+	lenConsumers := max(len(line.Consumers)-1, 1)
+	lenProducers := max(len(line.Producers)-1, 1)
 
 	rowConsumers := (lenConsumers + 3 - (lenConsumers % 3)) / 3
 	rowProducers := (lenProducers + 2 - (lenProducers % 2)) / 2
