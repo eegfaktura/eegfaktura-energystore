@@ -47,7 +47,7 @@ Configuration is handled via `config.yaml` or environment variables (prefix `ENE
 
 Key settings: `persistence.path` (BadgerDB directory), `mqtt.host` / `mqtt.id` /
 `mqtt.qos`, the subscription topic `mqtt.energySubscriptionTopic`
-(e.g. `eda/response/+/protocol/cr_msg`), and `services.mail-server`. The Keycloak configuration is read from the
+(e.g. `eda/response/+/protocol/cr_msg`), and `services.master-server`. The Keycloak configuration is read from the
 file in the environment variable `KEYCLOAK_CONFIG` (default `./keycloak.json`). Exposed port: **8080** (HTTP),
 changed with the environment variable `PORT`.
 

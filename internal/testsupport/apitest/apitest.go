@@ -100,22 +100,13 @@ func Do(h http.Handler, req Request) (rec *httptest.ResponseRecorder) {
 	return w
 }
 
-// Fakes records the calls of the two gRPC services the HTTP layer reaches.
+// Fakes records the calls of the gRPC master data service the HTTP layer reaches.
 type Fakes struct {
 	mu            sync.Mutex
-	Mails         []*protobuf.SendExcelRequest
 	MeterRequests []*protobuf.MeteringRequest
 	Meters        []*protobuf.MeteringPoint
 
-	protobuf.UnimplementedExcelAdminServiceServer
 	protobuf.UnimplementedApiServiceServer
-}
-
-func (f *Fakes) SendExcel(_ context.Context, r *protobuf.SendExcelRequest) (*protobuf.SendExcelReply, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.Mails = append(f.Mails, r)
-	return &protobuf.SendExcelReply{}, nil
 }
 
 func (f *Fakes) MasterData_MeteringPoint(_ context.Context, r *protobuf.MeteringRequest) (*protobuf.MeteringPointReply, error) {
@@ -125,15 +116,8 @@ func (f *Fakes) MasterData_MeteringPoint(_ context.Context, r *protobuf.Metering
 	return &protobuf.MeteringPointReply{MeteringPoints: f.Meters}, nil
 }
 
-// MailCount is the number of SendExcel calls.
-func (f *Fakes) MailCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.Mails)
-}
-
-// StartFakes starts one loopback gRPC server with both services and points
-// services.mail-server and services.master-server at it until the test ends.
+// StartFakes starts one loopback gRPC server with the master data service and points
+// services.master-server at it until the test ends.
 func StartFakes(t testing.TB) *Fakes {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -142,16 +126,13 @@ func StartFakes(t testing.TB) *Fakes {
 	}
 	f := &Fakes{}
 	s := grpc.NewServer()
-	protobuf.RegisterExcelAdminServiceServer(s, f)
 	protobuf.RegisterApiServiceServer(s, f)
 	go func() { _ = s.Serve(lis) }()
 
-	oldMail, oldMaster := viper.Get("services.mail-server"), viper.Get("services.master-server")
-	viper.Set("services.mail-server", lis.Addr().String())
+	oldMaster := viper.Get("services.master-server")
 	viper.Set("services.master-server", lis.Addr().String())
 	t.Cleanup(func() {
 		s.Stop()
-		viper.Set("services.mail-server", oldMail)
 		viper.Set("services.master-server", oldMaster)
 	})
 	return f

@@ -38,7 +38,6 @@ func NewRestServer() *mux.Router {
 	r.HandleFunc("/eeg/v2/{ecid}/summary", middleware.ProtectApp(fetchSummaryReportV2())).Methods("POST")
 	r.HandleFunc("/eeg/v2/{ecid}/billing-check", middleware.ProtectApp(fetchBillingCheck())).Methods("POST")
 	r.HandleFunc("/eeg/{ecid}/lastRecordDate", middleware.ProtectApp(lastRecordDate())).Methods("GET")
-	r.HandleFunc("/eeg/{ecid}/excel/export/{year}/{month}", middleware.ProtectApp(exportMeteringData())).Methods("POST")
 	// a file: not compressed (uncompressed in compress.go)
 	r.HandleFunc("/eeg/{ecid}/excel/report/download", middleware.ProtectApp(exportReport())).Methods("POST")
 	// Kubernetes probes, unauthenticated (rest/health.go)
@@ -227,39 +226,6 @@ func lastRecordDate() middleware.JWTHandlerFunc {
 			return
 		}
 		respondWithJSON(w, http.StatusOK, map[string]interface{}{"periodEnd": lastRecord})
-	}
-}
-
-func exportMeteringData() middleware.JWTHandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request, claims *middleware.PlatformClaims, tenant string) {
-		// sends the energy of every metering point of the community
-		if denyMember(w, claims) {
-			return
-		}
-		email := claims.Email
-		vars := mux.Vars(r)
-		var year, month int
-		var err error
-		year, err = strconv.Atoi(vars["year"])
-		ecid := vars["ecid"]
-		if err != nil {
-			respondWithError(w, http.StatusBadRequest, "Year not defined")
-			return
-		}
-		month, err = strconv.Atoi(vars["month"])
-		if err != nil {
-			respondWithError(w, http.StatusBadRequest, "Month not defined")
-			return
-		}
-
-		glog.V(3).Infof("Send energy export mail tenant=%s", tenant)
-
-		err = excel.ExportEnergyDataToMail(r.Context(), tenant, ecid, email, year, month, nil)
-		if err != nil {
-			respondWithQueryError(r.Context(), w, http.StatusBadRequest, err)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
 	}
 }
 

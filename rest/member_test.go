@@ -190,7 +190,6 @@ func TestTokenWithoutGroupIsRestricted(t *testing.T) {
 	for name, rt := range perMeter(meter) {
 		assert.Equal(t, 200, send(h, noGroup, "POST", rt[0], rt[1]).Code, name)
 	}
-	assert.Equal(t, 403, send(h, noGroup, "POST", "/eeg/"+ecId+"/excel/export/2026/6", "").Code)
 }
 
 func TestMemberBackendDownIs503(t *testing.T) {
@@ -224,11 +223,8 @@ func TestMemberWritesAndCommunityExportsAre403(t *testing.T) {
 	b := startBackend(t)
 	h := memberRouter(t, b.URL)
 
-	rec := send(h, memberAuth, "POST", "/eeg/"+ecId+"/excel/export/2026/6", "")
-	assert.Equal(t, 403, rec.Code, "export of every metering point by mail")
-
 	start, end := ms(day), ms(day.Add(23*time.Hour+45*time.Minute))
-	rec = send(h, memberAuth, "POST", "/eeg/v2/"+ecId+"/rawdata/delete",
+	rec := send(h, memberAuth, "POST", "/eeg/v2/"+ecId+"/rawdata/delete",
 		fmt.Sprintf(`{"meteringPoint":"%s","start":%d,"end":%d,"dryRun":true}`, meter, start, end))
 	assert.Equal(t, 403, rec.Code, "raw data delete")
 
