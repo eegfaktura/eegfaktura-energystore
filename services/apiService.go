@@ -15,21 +15,20 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-// The connection to the master data service is made once (grpc.Dial does not connect before the first call) and
-// made anew when services.master-server changes (tests point it at their own server). A short reconnect backoff
-// keeps a restart of the master service as brief for a request as the former dial per request.
+// One connection to the master data service for the whole process, made at the first call. grpc.Dial returns
+// at once and connects in the background; while the master service is down a call fails fast, and the
+// reconnect backoff (up to 1 s) keeps a restart of the master service as brief for a request as the former dial
+// per request. No keepalive.
 var (
 	masterMu   sync.Mutex
-	masterAddr string
 	masterConn *grpc.ClientConn
 )
 
 func masterClient() (protobuf.ApiServiceClient, error) {
 	masterMu.Lock()
 	defer masterMu.Unlock()
-	addr := viper.GetString("services.master-server")
-	if masterConn == nil || addr != masterAddr {
-		conn, err := grpc.Dial(addr, grpc.WithTransportCredentials(insecure.NewCredentials()),
+	if masterConn == nil {
+		conn, err := grpc.Dial(viper.GetString("services.master-server"), grpc.WithTransportCredentials(insecure.NewCredentials()),
 			grpc.WithConnectParams(grpc.ConnectParams{
 				Backoff:           backoff.Config{BaseDelay: 100 * time.Millisecond, Multiplier: 1.6, Jitter: 0.2, MaxDelay: time.Second},
 				MinConnectTimeout: 5 * time.Second,
@@ -37,12 +36,20 @@ func masterClient() (protobuf.ApiServiceClient, error) {
 		if err != nil {
 			return nil, err
 		}
-		if masterConn != nil {
-			_ = masterConn.Close()
-		}
-		masterConn, masterAddr = conn, addr
+		masterConn = conn
 	}
 	return protobuf.NewApiServiceClient(masterConn), nil
+}
+
+// ResetMasterClient closes the connection; the next call connects to the address configured then. For tests,
+// which point services.master-server at a server of their own.
+func ResetMasterClient() {
+	masterMu.Lock()
+	defer masterMu.Unlock()
+	if masterConn != nil {
+		_ = masterConn.Close()
+		masterConn = nil
+	}
 }
 
 func RequestActiveMeteringPoints(ctx context.Context, tenant string, from, to *uint64) ([]*protobuf.MeteringPoint, error) {

@@ -23,6 +23,7 @@ import (
 	"at.ourproject/energystore/middleware"
 	protobuf "at.ourproject/energystore/protoc"
 	"at.ourproject/energystore/rest"
+	"at.ourproject/energystore/services"
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/gorilla/mux"
 	"github.com/spf13/viper"
@@ -131,8 +132,10 @@ func StartFakes(t testing.TB) *Fakes {
 
 	oldMaster := viper.Get("services.master-server")
 	viper.Set("services.master-server", lis.Addr().String())
+	services.ResetMasterClient()
 	t.Cleanup(func() {
 		s.Stop()
+		services.ResetMasterClient()
 		viper.Set("services.master-server", oldMaster)
 	})
 	return f
