@@ -36,7 +36,6 @@ module's own `LICENSE` file in the local module cache on 2026-10-02.
 | Module | Used for | Version | Licence |
 |---|---|---|---|
 | `github.com/dgraph-io/badger/v4` | storage | v4.9.1 | Apache-2.0 |
-| `github.com/tinylib/msgp` | `store/ebow/codec/msgp` — compiled, but no store uses it (values are JSON) | v1.2.1 | MIT |
 | `github.com/eclipse/paho.mqtt.golang` | MQTT client | v1.5.1 | EPL-2.0 / EDL-1.0 (dual) |
 | `github.com/99designs/gqlgen`, `github.com/vektah/gqlparser/v2` | GraphQL server | v0.17.49, v2.5.16 | MIT |
 | `github.com/gorilla/mux`, `github.com/gorilla/handlers` | REST router, CORS | v1.8.1, v1.5.2 | BSD-3-Clause |
