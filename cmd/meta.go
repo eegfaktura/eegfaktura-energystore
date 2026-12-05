@@ -97,7 +97,7 @@ func handleMeta(cmd *cobra.Command, args []string) error {
 	}
 	defer db.Close()
 
-	m, err := db.GetMeta("cpmeta/0")
+	m, err := db.GetMeta(model.MetaRecordId)
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func setMeta(cmd *cobra.Command, args []string) error {
 	}
 	defer db.Close()
 
-	m, err := db.GetMeta("cpmeta/0")
+	m, err := db.GetMeta(model.MetaRecordId)
 	if err != nil {
 		return err
 	}

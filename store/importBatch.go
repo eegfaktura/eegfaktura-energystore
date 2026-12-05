@@ -109,7 +109,7 @@ func StoreDayBatch(db *ebow.BowStorage, blocks []DayBlock) error {
 // the block's day range covers them. StoreEnergyV2 reads such a row back for the next block, and the copy
 // on reading (RawSourceLine.Copy) does the same; otherwise the stored arrays would differ in length.
 func evenCreatedRows(rows []*model.RawSourceLine, e *model.MqttEnergy) {
-	from, until := dayKey(time.UnixMilli(e.Start).Local()), dayKey(time.UnixMilli(e.End).Local())
+	from, until := utils.DayKey(time.UnixMilli(e.Start).Local()), utils.DayKey(time.UnixMilli(e.End).Local())
 	for _, l := range rows {
 		if day := l.Id[len("CP/"):len("CP/yyyy/mm/dd/")]; day < from || day > until {
 			continue
@@ -117,11 +117,6 @@ func evenCreatedRows(rows []*model.RawSourceLine, e *model.MqttEnergy) {
 		l.QoVConsumers = resizeInts(l.QoVConsumers, len(l.Consumers))
 		l.QoVProducers = resizeInts(l.QoVProducers, len(l.Producers))
 	}
-}
-
-// dayKey is the day part of a row id, as fetchSourceRange builds its range.
-func dayKey(t time.Time) string {
-	return fmt.Sprintf("%.4d/%.2d/%.2d/", t.Year(), int(t.Month()), t.Day())
 }
 
 func resizeInts(s []int, n int) []int {
@@ -150,7 +145,7 @@ func RegisterMeteringPoints(db *ebow.BowStorage, blocks []DayBlock) ([]model.Cou
 // in the order of the blocks, as PrepareMetaInfoMap would block by block. It returns the metering points by
 // name and, per block, the counts after its metering point was registered.
 func registerBlocks(db *ebow.BowStorage, blocks []DayBlock) (map[string]*model.CounterPointMeta, []model.CounterPointMetaInfo, error) {
-	rec, err := db.GetMeta(fmt.Sprintf("cpmeta/%s", "0"))
+	rec, err := db.GetMeta(model.MetaRecordId)
 	if err != nil && err != ebow.ErrNotFound {
 		return nil, nil, err
 	}
@@ -180,7 +175,7 @@ func registerBlocks(db *ebow.BowStorage, blocks []DayBlock) (map[string]*model.C
 // the record read at the start of the day may be outdated, cpmeta/0 is also written outside the import
 // (e.g. by the Excel master data upload on the same store).
 func widenMetaPeriods(db ebow.IBowStorage, blocks []DayBlock) error {
-	meta, err := db.GetMeta(fmt.Sprintf("cpmeta/%s", "0"))
+	meta, err := db.GetMeta(model.MetaRecordId)
 	if err != nil {
 		return err
 	}

@@ -102,7 +102,7 @@ func moveToProducer(line model.RawSourceLine, sourceIdx, targetIdx int) *model.R
 }
 
 func getMetaOf(db *ebow.BowStorage, meter string) (*model.CounterPointMeta, error) {
-	m, err := db.GetMeta("cpmeta/0")
+	m, err := db.GetMeta(model.MetaRecordId)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +189,7 @@ func resetValue(arr []float64, idx int) {
 }
 
 func updateMeta(db *ebow.BowStorage, meter string, targetMeta *model.CounterPointMeta) error {
-	m, err := db.GetMeta("cpmeta/0")
+	m, err := db.GetMeta(model.MetaRecordId)
 	if err != nil {
 		return err
 	}

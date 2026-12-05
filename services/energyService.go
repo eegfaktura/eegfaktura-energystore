@@ -4,7 +4,6 @@ import (
 	"at.ourproject/energystore/model"
 	"at.ourproject/energystore/store/ebow"
 	"at.ourproject/energystore/utils"
-	"fmt"
 	"time"
 )
 
@@ -18,7 +17,7 @@ func GetLastEnergyEntry(tenant, ecid string) (string, error) {
 	}
 	defer func() { db.Close() }()
 
-	meta, err = db.GetMeta(fmt.Sprintf("cpmeta/%s", "0"))
+	meta, err = db.GetMeta(model.MetaRecordId)
 	if err != nil {
 		return "", err
 	}

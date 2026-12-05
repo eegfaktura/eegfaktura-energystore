@@ -198,7 +198,7 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 		return err
 	}
 
-	rawMeta := &model.RawSourceMeta{Id: fmt.Sprintf("cpmeta/%d", 0), CounterPoints: updatedCpMeta, NumberOfMetering: rIdx}
+	rawMeta := &model.RawSourceMeta{Id: model.MetaRecordId, CounterPoints: updatedCpMeta, NumberOfMetering: rIdx}
 	err = db.SetMeta(rawMeta)
 	if err != nil {
 		glog.ErrorContext(ctx, err.Error())

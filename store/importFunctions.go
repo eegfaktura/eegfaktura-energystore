@@ -215,10 +215,7 @@ func addEnergyValueToResource(resource *model.RawSourceLine, metaCP *model.Count
 }
 
 func fetchSourceRange(db *ebow.BowStorage, key string, start, end time.Time, resources *map[string]*model.RawSourceLine) error {
-	sYear, sMonth, sDay := start.Year(), int(start.Month()), start.Day()
-	eYear, eMonth, eDay := end.Year(), int(end.Month()), end.Day()
-
-	iter := db.GetLineRange(key, fmt.Sprintf("%.4d/%.2d/%.2d/", sYear, sMonth, sDay), fmt.Sprintf("%.4d/%.2d/%.2d/", eYear, eMonth, eDay))
+	iter := db.GetLineRange(key, utils.DayKey(start), utils.DayKey(end))
 	defer iter.Close()
 
 	var _line model.RawSourceLine
@@ -259,7 +256,7 @@ func updateMetaCP(metaCP *model.CounterPointMeta, begin, end time.Time) bool {
 func updateMeta(db ebow.IBowStorage, metaCP *model.CounterPointMeta, cp string, begin, end time.Time) error {
 	var err error
 	var meta *model.RawSourceMeta
-	if meta, err = db.GetMeta(fmt.Sprintf("cpmeta/%s", "0")); err == nil {
+	if meta, err = db.GetMeta(model.MetaRecordId); err == nil {
 		for _, m := range meta.CounterPoints {
 			if m.Name == cp {
 				updateMetaCP(m, begin, end)

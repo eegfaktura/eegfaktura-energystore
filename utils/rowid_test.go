@@ -163,3 +163,12 @@ func TestStringSliceHelpers(t *testing.T) {
 	assert.True(t, GetBool([]bool{true}, 0))
 	assert.False(t, GetBool([]bool{true}, 1))
 }
+
+// DayKey and the meta record key are part of the stored data (range bounds of the row scans, the meta record key):
+// they are pinned byte by byte.
+func TestDayKeyAndMetaRecordId(t *testing.T) {
+	assert.Equal(t, "2026/03/05/", DayKey(time.Date(2026, 3, 5, 23, 59, 59, 0, time.Local)))
+	assert.Equal(t, "2028/12/31/", DayKey(time.Date(2028, 12, 31, 0, 0, 0, 0, time.Local)))
+	assert.Equal(t, "0999/01/09/", DayKey(time.Date(999, 1, 9, 0, 0, 0, 0, time.Local)))
+	assert.Equal(t, "cpmeta/0", model.MetaRecordId)
+}
