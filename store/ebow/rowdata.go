@@ -84,7 +84,6 @@ type BowStorage struct {
 	dbObject *DbObject
 	tenant   string
 	ecId     string
-	unlock   func()
 
 	// discarded: keys of the days whose sums writes through this handle dropped (TakeDiscardedDays)
 	discarded map[string]bool
@@ -112,7 +111,7 @@ func OpenStorage(tenant, ecId string) (*BowStorage, error) {
 	if db == nil {
 		return nil, errors.New("failed to connect to database")
 	}
-	return &BowStorage{db.Db, db, tenant, ecId, nil, nil}, nil
+	return &BowStorage{db.Db, db, tenant, ecId, nil}, nil
 }
 
 func (b *BowStorage) Close() {
