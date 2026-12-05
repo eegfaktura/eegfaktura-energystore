@@ -26,7 +26,9 @@ const (
 func DaySumKey(day time.Time) string { return day.Format(daySumKeyLayout) }
 
 // DayRowPrefix is the key prefix of the rows of day (local date): prefix/jjjj/mm/tt/.
-func DayRowPrefix(prefix string, day time.Time) string { return prefix + "/" + day.Format(dayLayout) + "/" }
+func DayRowPrefix(prefix string, day time.Time) string {
+	return prefix + "/" + day.Format(dayLayout) + "/"
+}
 
 // TryLockWrites takes the lock of LockWrites without waiting. ok is false while an import, an Excel upload
 // or a delete holds it; the caller must then not store a day sum.
