@@ -166,6 +166,5 @@ func updateMeta(db *ebow.BowStorage, meter string, targetMeta *model.CounterPoin
 		}
 	}
 	_ = reorganizeMeta(m)
-	//m.CounterPoints = append(m.CounterPoints, targetMeta)
 	return db.SetMeta(m)
 }
