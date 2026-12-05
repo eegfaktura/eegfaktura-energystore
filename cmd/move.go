@@ -42,6 +42,10 @@ func handleMove(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Moving a producer would copy no rows but still flip the direction in cpmeta/0 (tracking energystore 261205-mm4).
+	if sourceMeta.Dir != model.CONSUMER_DIRECTION {
+		return fmt.Errorf("meter %s is not a consumer: moving a producer is not supported, nothing was changed", meter)
+	}
 	targetMeta, err := getTargetMeta(db, meter, sourceMeta)
 	if err != nil {
 		return err

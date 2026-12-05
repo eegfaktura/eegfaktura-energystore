@@ -14,6 +14,12 @@ this changelog highlights the changes relevant for overview and operations.
   `"summaryOnly": true` builds only the sheet „Summary“, without „Energiedaten“. Without the field the workbook stays
   as before. Caller: eegfaktura-web (roll out energystore first).
 
+### Fixed
+
+- **`estore move` refuses a producer** (tracking energystore 261205-mm4). Before, the command copied no rows for a
+  producer but still flipped its direction in `cpmeta/0`. It now stops with an error before anything is written;
+  moving a producer to a consumer is not supported.
+
 ### Changed
 
 - **Code quality, December review** (tracking energystore 261205-mm2-3 to -11): one layout for day keys and row
