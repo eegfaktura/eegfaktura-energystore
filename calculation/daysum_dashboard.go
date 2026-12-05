@@ -9,6 +9,7 @@ import (
 	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/store"
 	"at.ourproject/energystore/store/ebow"
+	"at.ourproject/energystore/utils"
 )
 
 // Dashboard queries from the day sums (concept "Tagessummen im energystore (v1)", stage 2, platform#289):
@@ -31,8 +32,7 @@ func queryHours(tenant, ecid string, c store.HoursConsumer, start, end time.Time
 	}
 	defer db.Close()
 
-	first := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.Local)
-	last := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.Local)
+	first, last := utils.TruncateToDay(start), utils.TruncateToDay(end)
 	sums, err := loadDaySums(db, AllocDynamicV2, first, last, func(b []byte) (*daySum, error) {
 		d, _, err := decodeDayHours(b) // row ids and hours only, not the 25 kB of the meters (VIERE size)
 		return d, err
