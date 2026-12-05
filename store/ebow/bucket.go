@@ -49,45 +49,6 @@ func (b *Bucket) PutBatch(batch []interface{}) error {
 	return nil
 }
 
-//func (b *Bucket) PutBatch(batch []interface{}) error {
-//	if b.db.readOnly {
-//		return ErrReadOnly
-//	}
-//	if b.err != nil {
-//		return b.err
-//	}
-//	sw := b.db.db.NewStreamWriter()
-//	defer sw.Cancel()
-//
-//	if err := sw.Prepare(); err != nil {
-//		return fmt.Errorf("failed to prepare stream writer: %w", err)
-//	}
-//
-//	buf := z.NewBuffer(len(batch), "test")
-//	for _, v := range batch {
-//		key, data, err := b.encodeV(v)
-//		if err != nil {
-//			return err
-//		}
-//		ik, err := b.encodeK(key)
-//		badger.KVToBuffer(&pb.KV{
-//			Key:   ik,
-//			Value: data,
-//		}, buf)
-//	}
-//
-//	if err := sw.Write(buf); err != nil {
-//		return err
-//	}
-//
-//	// IMPORTANT: flush when done
-//	if err := sw.Flush(); err != nil {
-//		return err
-//	}
-//
-//	return nil
-//}
-
 func (b *Bucket) encodeV(v interface{}) ([]byte, []byte, error) {
 	typ, err := newStructType(v, false)
 	if err != nil {

@@ -19,14 +19,6 @@ func reorganizeMeta(meta *model.RawSourceMeta) error {
 	sort.SliceStable(consumerSlice, func(i, j int) bool { return consumerSlice[i].SourceIdx < consumerSlice[j].SourceIdx })
 	sort.SliceStable(producerSlice, func(i, j int) bool { return producerSlice[i].SourceIdx < producerSlice[j].SourceIdx })
 
-	//idx := -1
-	//for _, m := range meta.CounterPoints {
-	//	if m.Name == meterpoint {
-	//		idx = m.SourceIdx
-	//		break
-	//	}
-	//}
-
 	for i := 1; i < len(consumerSlice); i++ {
 		if consumerSlice[i].SourceIdx == consumerSlice[i-1].SourceIdx+1 {
 			continue

@@ -29,26 +29,6 @@ func ClosePool() {
 	connectionPool.Close()
 }
 
-//type ebowLogger struct {
-//	level glog.Level
-//}
-
-//func (el ebowLogger) Infof(format string, args ...interface{}) {
-//	glog.V(el.level).Infof(format, args...)
-//}
-//
-//func (el ebowLogger) Warningf(format string, args ...interface{}) {
-//	glog.Warningf(format, args...)
-//}
-//
-//func (el ebowLogger) Errorf(format string, args ...interface{}) {
-//	glog.Errorf(format, args...)
-//}
-//
-//func (el ebowLogger) Debugf(format string, args ...interface{}) {
-//	glog.V(el.level).Infof(format, args...)
-//}
-
 // Prevent multiple goroutines from accessing the same resource at the same time (forces turn taking)
 type Turns struct {
 	mu sync.Mutex

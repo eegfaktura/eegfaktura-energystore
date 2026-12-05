@@ -69,15 +69,6 @@ func TestMatrix_Add_DifferentSize(t *testing.T) {
 			assert.Equal(t, tt.exprected.Elements, tt.matrixA.Elements)
 		})
 	}
-	//m1 := MakeMatrix([]float64{0, 0, 1, 0, 1, 0}, 6, 1)
-	//m2 := MakeMatrix([]float64{3, 4, 7, 8}, 4, 1)
-	//
-	//err := m1.Add(m2)
-	//assert.NoError(t, err)
-	//
-	//fmt.Printf("Result: %+v\n", m1)
-	//assert.Equal(t, 6, m1.CountRows())
-	//assert.Equal(t, []float64{3, 4, 8, 8, 1, 0}, m1.Elements)
 }
 
 func TestMatrix_SetRow(t *testing.T) {

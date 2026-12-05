@@ -81,7 +81,6 @@ func (A *Matrix) SetRow(row int, values []float64) {
 
 	_values := make([]float64, A.step)
 	copy(_values, values)
-	//copy(A.Elements[row*A.step:], _values) // Speed up set process
 	length := int(math.Min(float64(len(_values)), float64(A.step)))
 	for i := 0; i < length; i += 1 {
 		A.Elements[row*A.step+i] = _values[i]
@@ -250,8 +249,6 @@ func Add(A *Matrix, B *Matrix) *Matrix {
 
 func Multiply(A *Matrix, B *Matrix) *Matrix {
 
-	//rRows := int(math.Max(float64(A.Rows), float64(B.Rows)))
-	//rCols := int(math.Max(float64(A.Cols), float64(B.Cols)))
 	rRows := A.Rows
 	rCols := B.Cols
 

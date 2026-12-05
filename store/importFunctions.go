@@ -147,7 +147,6 @@ func importEnergyValuesV2(
 	var tablePrefix = "CP/"
 	for _, mc := range meterCode {
 		if mc.SourceInData < len(data.Data) {
-			//_wg.Add(1)
 			rowIdVisited := map[string]bool{}
 			for i := 0; i < len(data.Data[mc.SourceInData].Value); i++ {
 				v := data.Data[mc.SourceInData].Value[i]
