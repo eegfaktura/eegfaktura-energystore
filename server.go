@@ -28,24 +28,6 @@ import (
 
 const defaultPort = "8080"
 
-func captureOsInterrupt() chan bool {
-	quit := make(chan bool)
-	go func() {
-		c := make(chan os.Signal, 2)
-		signal.Notify(c, os.Interrupt, syscall.SIGTERM)
-
-		for sig := range c {
-			glog.V(3).Infof("captured %v, stopping and exiting.", sig)
-
-			quit <- true
-			close(quit)
-
-			break
-		}
-	}()
-	return quit
-}
-
 func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -68,7 +50,8 @@ func main() {
 	if err := ebow.EnsurePersistencePath(); err != nil {
 		glog.Errorf("persistence.path cannot be created, /readyz stays unavailable: %v", err)
 	}
-	quit := captureOsInterrupt()
+	interrupted, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	dispatcher := SetupMqttDispatcher(ctx)
@@ -142,7 +125,7 @@ func main() {
 		}
 	}()
 
-	<-quit
+	<-interrupted.Done()
 	glog.Info("got interruption signal")
 	if err := server.Shutdown(context.Background()); err != nil {
 		glog.Infof("server shutdown returned an err: %v", err)
