@@ -15,8 +15,6 @@ func Copy(source interface{}, destin interface{}) {
 		starY := y.Elem()
 		starY.Set(starX)
 		reflect.ValueOf(destin).Elem().Set(y.Elem())
-	} else {
-		destin = x.Interface()
 	}
 }
 
@@ -28,8 +26,12 @@ type MockBowRange struct {
 	mock.Mock
 }
 
+// GetLine returns the error given to Return, none without one.
 func (ms *MockBowStorage) GetLine(line *model.RawSourceLine) error {
-	_ = ms.Called(line)
+	args := ms.Called(line)
+	if len(args) > 0 {
+		return args.Error(0)
+	}
 	return nil
 }
 
@@ -43,13 +45,21 @@ func (ms *MockBowStorage) SetMeta(line *model.RawSourceMeta) error {
 	return args.Error(0)
 }
 
+// GetMeta returns the record given to Return and, as a second value, its error.
 func (ms *MockBowStorage) GetMeta(b string) (*model.RawSourceMeta, error) {
 	args := ms.Called(b)
+	if len(args) > 1 {
+		return args.Get(0).(*model.RawSourceMeta), args.Error(1)
+	}
 	return args.Get(0).(*model.RawSourceMeta), nil
 }
 
+// ListBuckets returns the names and the error given to Return, none without values.
 func (ms *MockBowStorage) ListBuckets() ([]string, error) {
-	_ = ms.Called()
+	args := ms.Called()
+	if len(args) > 1 {
+		return args.Get(0).([]string), args.Error(1)
+	}
 	return []string{}, nil
 }
 
