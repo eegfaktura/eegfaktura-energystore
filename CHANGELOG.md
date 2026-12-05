@@ -12,7 +12,15 @@ this changelog highlights the changes relevant for overview and operations.
 
 - **Energy export: optional `summaryOnly`** (platform#303). `POST /eeg/{ecid}/excel/report/download` with
   `"summaryOnly": true` builds only the sheet „Summary“, without „Energiedaten“. Without the field the workbook stays
-  as before; the monthly mail report is unchanged. Caller: eegfaktura-web (roll out energystore first).
+  as before. Caller: eegfaktura-web (roll out energystore first).
+
+### Removed
+
+- **Mail export route `POST /eeg/{ecid}/excel/export/{year}/{month}` removed** (tracking energystore 261205-mm1).
+  No client has called it since web dropped the call in March 2024; since 1.9.0 (energystore #53) it answered 400 and sent no
+  mail. With it go the mail function, the gRPC mail client (`protoc/excel.proto`) and the setting
+  `services.mail-server`, which can be dropped from deployments. The Excel download (`/excel/report/download`) is
+  unchanged.
 
 ## [1.13.3] – 2026-12-03
 

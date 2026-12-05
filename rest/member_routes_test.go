@@ -37,7 +37,6 @@ var memberClasses = map[string]memberClass{
 	"GET /eeg/{ecid}/lastRecordDate":               communityTotal,
 	"POST /query lastEnergyDate":                   communityTotal,
 	"POST /eeg/v2/{ecid}/rawdata/delete":           adminOnly,
-	"POST /eeg/{ecid}/excel/export/{year}/{month}": adminOnly,
 	"POST /query singleUpload":                     adminOnly,
 	"POST /query/rawdata":                          adminOnly,
 	"POST /query/{ecid}/metadata":                  adminOnly,
