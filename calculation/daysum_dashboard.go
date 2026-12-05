@@ -47,41 +47,39 @@ func queryHours(tenant, ecid string, c store.HoursConsumer, start, end time.Time
 	return store.QueryHours(db, c, end, days)
 }
 
-// dashboardReport returns the result of c from the hour values, or rows() when c does not run from them.
-func dashboardReport(name string, c store.EnergyConsumer, tenant, ecid string, start, end time.Time,
-	rows func() ([]interface{}, error)) ([]interface{}, error) {
-	hc, ok := fromHours(c, start, end)
-	if !ok {
-		return rows()
-	}
+// dashboardReport runs c from the hour values where it can, otherwise over the rows (store.Engine), and returns
+// its result.
+func dashboardReport(name string, c store.EnergyConsumer, tenant, ecid string, start, end time.Time) ([]interface{}, error) {
 	sm := time.Now()
-	if err := queryHours(tenant, ecid, hc, start, end); err != nil && !errors.Is(err, ebow.ErrNoRows) {
+	from := "day sums"
+	var err error
+	if hc, ok := fromHours(c, start, end); ok {
+		err = queryHours(tenant, ecid, hc, start, end)
+	} else {
+		from, err = "rows", (&store.Engine{Consumer: c}).Query(tenant, ecid, start, end)
+	}
+	if err != nil && !errors.Is(err, ebow.ErrNoRows) {
 		return nil, err
 	}
-	glog.V(5).Infof("Query %s from day sums took %v (%s)", name, time.Since(sm).Seconds(), tenant)
-	return hc.GetResult(), nil
+	glog.V(5).Infof("Query %s from %s took %v (%s)", name, from, time.Since(sm).Seconds(), tenant)
+	return c.(store.EnergyReportConsumer).GetResult(), nil
 }
 
 // IntraDayReport is store.QueryIntraDayReport, from the hour values where it can.
 func IntraDayReport(tenant, ecid string, start, end time.Time) ([]interface{}, error) {
 	c, _ := store.NewIntraDayFunction()
-	return dashboardReport("Intra Day Report", c, tenant, ecid, start, end, func() ([]interface{}, error) {
-		return store.QueryIntraDayReport(tenant, ecid, start, end)
-	})
+	return dashboardReport("Intra Day Report", c, tenant, ecid, start, end)
 }
 
 // LoadCurveReport is store.QueryLoadCurveReport, from the hour values where it can.
 func LoadCurveReport(tenant, ecid string, start, end time.Time) ([]interface{}, error) {
-	return dashboardReport("Load Curve Report", store.NewPeriodLoadCurve(start, end), tenant, ecid, start, end,
-		func() ([]interface{}, error) { return store.QueryLoadCurveReport(tenant, ecid, start, end) })
+	return dashboardReport("Load Curve Report", store.NewPeriodLoadCurve(start, end), tenant, ecid, start, end)
 }
 
 // CombinedReports is store.QueryCombinedReports, from the hour values where every part can.
 func CombinedReports(tenant, ecid string, reports []string, start, end time.Time) ([]interface{}, error) {
 	c, _ := store.NewCombinedConsumers(reports, start, end)
-	return dashboardReport("Combined Report", c, tenant, ecid, start, end, func() ([]interface{}, error) {
-		return store.QueryCombinedReports(tenant, ecid, reports, start, end)
-	})
+	return dashboardReport("Combined Report", c, tenant, ecid, start, end)
 }
 
 // hourSize: one hour as Consumed, Allocated, Distributed, Produced, Unused as float64, QoVConsumer, QoVProducer as int32.
