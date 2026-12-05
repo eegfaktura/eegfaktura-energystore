@@ -251,32 +251,12 @@ func buildMatrixMetaStruct(db ebow.IBowStorage, excelHeader excelHeader) (map[in
 		_, ok := storedCpMeta[kv.key]
 		if !ok {
 			meterpoint := kv.key
-			switch kv.dir {
-			case model.CONSUMER_DIRECTION:
-				metaInfo.ConsumerCount += 1
-				metaInfo.MaxConsumerIdx += 1
-				storedCpMeta[meterpoint] = &model.CounterPointMeta{
-					ID:          fmt.Sprintf("%.3d", len(storedCpMeta)),
-					SourceIdx:   metaInfo.MaxConsumerIdx,
-					Name:        meterpoint,
-					Dir:         model.CONSUMER_DIRECTION,
-					PeriodStart: kv.begin,
-					PeriodEnd:   kv.end,
-				}
-			case model.PRODUCER_DIRECTION:
-				metaInfo.ProducerCount += 1
-				metaInfo.MaxProducerIdx += 1
-				storedCpMeta[meterpoint] = &model.CounterPointMeta{
-					ID:          fmt.Sprintf("%.3d", len(storedCpMeta)),
-					SourceIdx:   metaInfo.MaxProducerIdx,
-					Name:        meterpoint,
-					Dir:         model.PRODUCER_DIRECTION,
-					PeriodStart: kv.begin,
-					PeriodEnd:   kv.end,
-				}
-			default:
+			m := store.NewMeterMeta(metaInfo, len(storedCpMeta), meterpoint, kv.dir)
+			if m == nil {
 				return nil, nil, fmt.Errorf("'Energy direction' missing or unknown for metering point %s: %q", meterpoint, kv.dir)
 			}
+			m.PeriodStart, m.PeriodEnd = kv.begin, kv.end
+			storedCpMeta[meterpoint] = m
 		}
 		storedMeta := storedCpMeta[kv.key]
 		nStoredPeriodEnd, _ := utils.ParseTime(storedMeta.PeriodEnd, 0)
