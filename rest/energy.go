@@ -51,9 +51,6 @@ func queryRawData() middleware.JWTHandlerFunc {
 			return
 		}
 
-		//_maxEnd := time.UnixMilli(request.Start).AddDate(0, 3, 0)
-		//_currentEnd := int64(math.Min(float64(request.End), float64(_maxEnd.UnixMilli())))
-
 		var cps []store.TargetMP
 		if len(request.Cps) == 0 {
 			start := uint64(request.Start)

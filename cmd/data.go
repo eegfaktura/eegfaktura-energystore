@@ -91,7 +91,6 @@ func handleData(cmd *cobra.Command, args []string) error {
 				preceedCnt = true
 			}
 		}
-		//fmt.Println()
 		if preceedCnt {
 			cnt = cnt + 1
 			if cnt > count {

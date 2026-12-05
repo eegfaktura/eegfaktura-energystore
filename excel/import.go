@@ -22,10 +22,6 @@ func ImportFile(ctx context.Context, tenant, ecId, filename, sheet string, file 
 }
 
 func ImportEEG(ctx context.Context, db *ebow.BowStorage, r io.Reader, filename, sheet, tenant string) error {
-	/*
-		Path:  "/home/petero/Downloads/AT00300DUMMY_20210101_20211231_202202181342.xlsx"
-		Sheet: "ConsumptionDataReport"
-	*/
 	ext := filepath.Ext(filename)
 	glog.Infof("Import Raw-Data: %s Ext: %s", filename, ext)
 	if ext == ".xlsx" || ext == ".xls" {

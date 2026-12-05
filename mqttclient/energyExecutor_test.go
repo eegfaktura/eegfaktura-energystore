@@ -361,9 +361,6 @@ func TestImportRawdataStore(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, 1, len(energy.ParticipantReports[0].Meters[0].Report.Intermediate.Allocation))
-	//require.Equal(t, 1.088021, energy.Report.Allocated[0])
-	//require.Equal(t, 3, len(energy.Report.Consumed))
-	//require.Equal(t, 5.388, energy.Report.Consumed[0])
 
 	fmt.Printf("META_DATA: %+v\n", string(response))
 }

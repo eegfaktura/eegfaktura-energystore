@@ -9,36 +9,6 @@ import (
 	"testing"
 )
 
-//var (
-//	db *store.BowStorage
-//)
-
-//func TestMain(m *testing.M) {
-//
-//	setUp()
-//
-//	retCode := m.Run()
-//
-//	setDown()
-//
-//	os.Exit(retCode)
-//}
-//
-//func setUp() {
-//	println("Setup TEST!!!!!!!!!!!")
-//	var err error
-//	db, err = store.OpenStorageTest("excelsource", "../../../rawdata/test")
-//	if err != nil {
-//		panic(err)
-//	}
-//}
-//
-//func setDown() {
-//	_ = db.Close()
-//	os.RemoveAll("../../../rawdata/test/excelsource")
-//
-//}
-
 func TestImportExcelEnergyFile(t *testing.T) {
 	db, err := ebow.OpenStorageTest("dashboard", "ecid", t.TempDir())
 	require.Nil(t, err)
@@ -71,11 +41,6 @@ func TestImportExcelEnergyFile(t *testing.T) {
 	fmt.Printf("Producer Len: %d\n", len(_line.Producers))
 	fmt.Printf("Consumer: %v\n", _line.Consumers)
 	fmt.Printf("Producer: %v\n", _line.Producers)
-
-	//for _, k := range yearSet {
-	//	err = calculation.CalculateMonthlyDash(db, fmt.Sprintf("%d", k), calculation.CalculateEEG)
-	//	require.NoError(t, err)
-	//}
 
 }
 
@@ -210,8 +175,6 @@ func TestBuildMatixMetaStruct(t *testing.T) {
 		cConsuption := 0
 		cGeneration := 0
 
-		//expectedIdx := []int{0, 3, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18}
-		//expectedSourceIdx := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0}
 		currentIdx := []int{}
 		currentSourceIdx := []int{}
 		for j := 0; j < len(cpMeta); j++ {
@@ -228,10 +191,6 @@ func TestBuildMatixMetaStruct(t *testing.T) {
 
 		require.Equal(t, 1, cGeneration)
 		require.Equal(t, 12, cConsuption)
-
-		//sort.Ints(currentIdx)
-		//require.ElementsMatch(t, expectedIdx, currentIdx)
-		//require.ElementsMatch(t, expectedSourceIdx, currentSourceIdx)
 
 		rawMeta := &model.RawSourceMeta{Id: fmt.Sprintf("cpmeta/%d", 0), CounterPoints: cpMeta, NumberOfMetering: 13}
 		err = db.SetMeta(rawMeta)

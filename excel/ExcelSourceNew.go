@@ -168,9 +168,6 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 							v.Count += 1
 						}
 					}
-					//rawDatas = append(rawDatas,
-					//	&model.RawSourceLine{Id: rawData.Id, Consumers: consumerMatrix.Elements, Producers: producerMatrix.Elements,
-					//		QoVConsumers: rawData.QoVConsumers, QoVProducers: rawData.QoVProducers})
 					rIdx += 1
 					rowIdVisited[rawDataId] = &model.RawSourceLine{Id: rawData.Id, Consumers: consumerMatrix.Elements, Producers: producerMatrix.Elements,
 						QoVConsumers: rawData.QoVConsumers, QoVProducers: rawData.QoVProducers}

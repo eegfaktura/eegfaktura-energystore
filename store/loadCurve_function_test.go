@@ -351,13 +351,6 @@ func TestLoadCurve_Function(t *testing.T) {
 				lines: getDay(),
 			},
 			want: func(t *testing.T, result []interface{}) {
-				//assert.Equal(t, 2, len(result))
-				//data := result[1].(*ReportNamedData).ReportData
-				//assert.Equal(t, 5.12, math.Round(data.Consumed*100)/100)
-				//assert.Equal(t, 0.00, data.Allocated)
-				//assert.Equal(t, 0.00, data.Distributed)
-				//assert.Equal(t, 0.00, data.Produced)
-				//assert.Equal(t, 0.00, data.Unused)
 			},
 		},
 	}
