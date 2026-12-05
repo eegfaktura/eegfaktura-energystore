@@ -96,12 +96,9 @@ func NewTopicDispatcher(ctx context.Context, topic string, streamer *MQTTStreame
 		newExecutor: func(tenant string) Executor { return NewTenantEnergyImporter(tenant, streamer) },
 	})
 
-	streamer.AddRoutes(MqttRoutes{
-		topic: topic,
-		callback: func(client mqtt.Client, msg mqtt.Message) {
-			glog.V(5).Infof("Receive msg from topic %s - %d bytes", msg.Topic(), len(msg.Payload()))
-			dispatcher.Submit(msg)
-		},
+	streamer.AddRoute(topic, func(client mqtt.Client, msg mqtt.Message) {
+		glog.V(5).Infof("Receive msg from topic %s - %d bytes", msg.Topic(), len(msg.Payload()))
+		dispatcher.Submit(msg)
 	})
 	return dispatcher
 }
