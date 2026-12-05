@@ -30,7 +30,3 @@ type MqttEnergyMessage struct {
 	Energy         []MqttEnergy `json:"energy"`
 	EcId           string       `json:"ecId"`
 }
-
-type MqttEnergyResponse struct {
-	Message MqttEnergyMessage `json:"message"`
-}

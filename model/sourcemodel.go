@@ -52,12 +52,6 @@ func CreateInitializedBoolSlice(size int, initVal bool) []bool {
 	return boolSlice
 }
 
-type EegEnergy struct {
-	Report  *EnergyReport       `json:"report"`
-	Results []*EnergyReport     `json:"intermediateReportResults"`
-	Meta    []*CounterPointMeta `json:"meta"`
-}
-
 type RawSourceMeta struct {
 	Id               string              `bow:"key"`
 	CounterPoints    []*CounterPointMeta `bow:"counterpoints"`
