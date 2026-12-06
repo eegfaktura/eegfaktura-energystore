@@ -32,9 +32,11 @@ this changelog highlights the changes relevant for overview and operations.
   `EsReportData`; contract fixture `contract/testdata/v3/EnergyStoreWire.kt` in this repository), its
   `EnergyStoreWitness` compares only kWh and v3 computes its own quality; backend, billing and admin do not read
   them. `f=agg` no longer marks a bucket with a missing quarter hour (it was 0, it is now the worst quality of the
-  values that arrived); gaps count as L3 only once the participation windows are passed (tracking energystore #30). The stored day sums are recomputed once: `daySumVersion` 3 → 4, each stored
-  day is read as missing and computed from its rows by the first report or `/daily` that needs it, no step at
-  start. **Not part of this change:** the rule's „missing value of a participating metering point counts as L3“.
+  values that arrived); gaps count as L3 only once the participation windows are passed (tracking energystore
+  #30). The stored day sums are recomputed: `daySumVersion` 3 → 4, each stored day is read as missing and
+  computed from its rows by the first report or `/daily` that needs it and stored again (a day locked by a writer
+  is stored on a later read), no step at start. A rollback reads the new sums as missing and recomputes them with
+  the old rule. **Not part of this change:** the rule's „missing value of a participating metering point counts as L3“.
   The metadata cannot tell it from a metering point that does not take part (`cpmeta` period = span of the data
   that arrived, no activation or inactive dates); a missing value does not count for the quality of a sum.
   Unchanged: billing check, Excel summary sheet and `POST /daily`.
