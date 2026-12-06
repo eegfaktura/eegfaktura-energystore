@@ -101,7 +101,7 @@ func QueryHours(db ebow.IBowStorage, c HoursConsumer, end time.Time, days []DayH
 
 func (id *EnergySummary) TakesHours() bool { return true }
 
-// HandleHours: unlike from the rows, the quality counts the last consumer and producer of a row too.
+// HandleHours: the quality counts every consumer and producer of a row, as from the rows.
 func (id *EnergySummary) HandleHours(ctx *EngineContext, days []DayHours) error {
 	var sum HourValues
 	for _, d := range days {

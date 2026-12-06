@@ -26,8 +26,13 @@ this changelog highlights the changes relevant for overview and operations.
   summary left out the last consumer and producer, and only G.01 counted. Now `/summary`, `/intra-day-report`,
   `/load-curve-report`, `/combined-report` and `GET /raw?f=agg(…)` report 1 for all-L1 data and 3 as soon as one
   value is L3; a sum without any value with a quality reports 0 (also the aggregate slots of `f=agg`, which
-  started at 1). **Contract change** of the JSON fields `qoVConsumer`/`qoVProducer` and of the `qov` of `f=agg`
-  (no known consumer displays them). The stored day sums are recomputed once: `daySumVersion` 3 → 4, each stored
+  started at 1). **Contract change** of the JSON fields `qoVConsumer`/`qoVProducer` and of the `qov` of `f=agg`.
+  Callers: eegfaktura-web reads `qoVConsumer`/`qoVProducer` only in its types (`src/models/energy.model.ts`), without
+  a display; eegfaktura-v3 deserialises them from `POST /eeg/v2/{ecid}/summary` (`EnergyStoreClient.summary`,
+  `EsReportData`; contract fixture `contract/testdata/v3/EnergyStoreWire.kt` in this repository), its
+  `EnergyStoreWitness` compares only kWh and v3 computes its own quality; backend, billing and admin do not read
+  them. `f=agg` no longer marks a bucket with a missing quarter hour (it was 0, it is now the worst quality of the
+  values that arrived); gaps count as L3 only once the participation windows are passed (tracking energystore #30). The stored day sums are recomputed once: `daySumVersion` 3 → 4, each stored
   day is read as missing and computed from its rows by the first report or `/daily` that needs it, no step at
   start. **Not part of this change:** the rule's „missing value of a participating metering point counts as L3“.
   The metadata cannot tell it from a metering point that does not take part (`cpmeta` period = span of the data

@@ -180,6 +180,13 @@ func TestAggregateQoVPerColumn(t *testing.T) {
 			r[1].a[1], r[2].p[0] = 3, 2
 			return r
 		}(), []int{1, 3, 1}, []int{1, 1, 1}, []int{2, 1}},
+		// A gap in one quarter hour no longer marks the bucket (it was 0 before): the bucket gets the worst quality of
+		// the values that arrived. A gap counts as L3 only with the participation windows (tracking energystore #30).
+		{"A without a value in one quarter hour", func() []qrow {
+			r := []qrow{l1(), l1(), l1(), l1()}
+			r[1].a = [3]int{}
+			return r
+		}(), []int{1, 1, 1}, []int{1, 1, 1}, []int{1, 1}},
 		{"B without a value", func() []qrow {
 			r := []qrow{l1(), l1(), l1(), l1()}
 			for i := range r {

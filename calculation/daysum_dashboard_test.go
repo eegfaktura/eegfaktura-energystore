@@ -17,8 +17,7 @@ import (
 
 // Stage 2 of the concept "Tagessummen im energystore (v1)": the dashboard queries from the hour values of the
 // day sums give the results of the rows within 1e-6 kWh per value, with the same segments, names, counts and
-// order. Only the quality of the summary changes: it counts the last consumer and producer of a row too
-// (decision on open question 7b).
+// order, the quality of the summary included (it follows the ebUtilities rule from rows and hours alike).
 
 const (
 	dashTenant = "TE100289"

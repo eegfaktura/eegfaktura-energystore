@@ -123,9 +123,9 @@ over 12 months), longer periods, `/billing-check`, the raw values and the Excel 
 `/combined-report` reads the hours only if all its parts can (a request without any part reads the rows). A day
 sum missing for them is computed and stored as for the report. Their values can differ from the rows in the last
 digits (other order of the additions; the difference grows with the sum, relative about 1e-12, e.g. 4e-7 kWh on
-1.8 million kWh; the tests allow 1e-6 kWh). The quality of `/summary` (`qoVConsumer`, `qoVProducer`) counts every
-metering point; from the rows it left out the last consumer and producer of a row. In `/combined-report` this
-holds only when the whole request reads the hours; otherwise its summary keeps the old quality.
+1.8 million kWh; the tests allow 1e-6 kWh). The quality of `/summary` (`qoVConsumer`, `qoVProducer`) is the same
+from the rows and from the day sums: the worst quality of all values, the last consumer and producer included.
+`/combined-report` no longer keeps an old quality, whatever it reads.
 
 - `daysums.enabled` (env `ENERGYSTORE_DAYSUMS_ENABLED`, default `true`): `false` reads and stores no sums (report
   and dashboard queries read the rows); writing rows still drops them.
