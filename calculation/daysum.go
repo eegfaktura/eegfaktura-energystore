@@ -30,8 +30,8 @@ const (
 	// 6-digit rounding of appendEnergyToParticipantMeter, store.HourValues.AddLine) or to the encoding. A stored
 	// sum of another version is computed again and overwritten; without the bump the report would read the old
 	// values. 2: last row id and hour values (stage 2). 3: quarter hours and QoV per value column
-	// (daysum_quality.go).
-	daySumVersion = 3
+	// (daysum_quality.go). 4: the hour QoV is the worst of every value column (store.mergeQoV, #30).
+	daySumVersion = 4
 	// daySumRowPrefix: day sums are sums of the CP rows, the rows SetLinesRaw drops them for.
 	daySumRowPrefix = "CP"
 )
