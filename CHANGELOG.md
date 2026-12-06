@@ -8,6 +8,13 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Changed
+- **CI: the Go cache holds what the full test suite needs.** setup-go's cache was saved by the job that finished
+  first, the unit job, so the full suite rebuilt every package with the race detector on each run, and the first run
+  of every pull request started without any cache. Now only the full suite saves the cache, the unit job only restores
+  it, and a new cache job in the PR checks builds the checks' packages on every push to `main` (no test runs), so
+  pull requests start warm. Measured locally: the race build takes about 50 s cold and 6 s warm.
+
 ## [1.14.0] – 2026-12-06
 
 ### Security
