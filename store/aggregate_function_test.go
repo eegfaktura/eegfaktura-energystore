@@ -221,7 +221,7 @@ func TestAggregate_HandleInit(t *testing.T) {
 	assert.Empty(t, agg.Result)
 	assert.Equal(t, ctx.start, agg.cacheTime.Time)
 	assert.Equal(t, []float64{0, 0, 0}, agg.cache.Consumers, "one consumer: a G.01/G.02/G.03 triple")
-	assert.Equal(t, []int{1, 1, 1}, agg.cache.QoVConsumers, "quality starts at L1")
+	assert.Equal(t, []int{0, 0, 0}, agg.cache.QoVConsumers, "quality starts at no value")
 	assert.Empty(t, agg.cache.Producers)
 }
 
@@ -354,21 +354,6 @@ func TestAggregateFunction(t *testing.T) {
 			}
 			printResult(agg.GetResult())
 		})
-	}
-}
-
-// calcQoV combines the quality of a cached slot (current) with a new one (target). The table records
-// today's rule; what QoV 0 means and how an aggregate's quality is formed is an open question, so this
-// is not a statement that the rule is right (known-errors #30).
-func Test_calcQoV(t *testing.T) {
-	tests := []struct{ current, target, want int }{
-		{1, 1, 1}, {1, 2, 2}, {1, 3, 3}, {1, 0, 0}, // from L1 every other value wins
-		{2, 1, 2}, {2, 3, 3}, {3, 2, 3}, {2, 2, 2}, // the worse of L2/L3 stays
-		{0, 1, 0}, {0, 2, 2}, {0, 3, 3}, {0, 0, 0}, // 0 is replaced by L2/L3, never by L1 (#30)
-		{3, 0, 3},
-	}
-	for _, tt := range tests {
-		assert.Equalf(t, tt.want, calcQoV(tt.current, tt.target), "calcQoV(%d, %d)", tt.current, tt.target)
 	}
 }
 

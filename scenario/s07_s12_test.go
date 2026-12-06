@@ -49,9 +49,8 @@ func TestS07_LateMessageOverwrites(t *testing.T) {
 	testsupport.InDelta(t, cons(1), c[1].Value[0], "the next slot is untouched")
 }
 
-// The load curve of all-L1 data must report quality 1 (known-errors #30, F15).
+// The load curve of all-L1 data reports quality 1 (known-errors #30, ES-15).
 func TestS07_LoadCurveQualityOfL1Data(t *testing.T) {
-	t.Skip("known-errors #30")
 	community(t)
 	importMQTT(t, consumerMsg(june1, 96, "L1"))
 	curve, err := store.QueryLoadCurveReport(tenant, ecId, june1, june1.Add(23*time.Hour+45*time.Minute))

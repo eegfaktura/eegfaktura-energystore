@@ -16,6 +16,23 @@ this changelog highlights the changes relevant for overview and operations.
 
 ### Fixed
 
+- **Quality of sums follows the ebUtilities rule** (tracking energystore #30, ES-15). The quality of a sum is the
+  worst quality (L1 < L2 < L3) of all values that went into it, as the ebUtilities „Regelung für das
+  Qualitätsmanagement der Smart-Meter-Kommunikation und Methodiken zur Ersatzwertbildung“ (valid from 07.10.2024)
+  says: „Der schlechteste Status eines einzelnen Zählpunktes im Aggregat ergibt den Status des Aggregates.“ Every
+  value column counts (G.01, G.02, G.03 of each consumer, both columns of each producer), including the last
+  consumer and producer, and a short quality array no longer resets the result. Before, all-L1 data came out as 0
+  in the summary, the load curve and the intra-day report (the fold started at 0, which L1 never replaced), the
+  summary left out the last consumer and producer, and only G.01 counted. Now `/summary`, `/intra-day-report`,
+  `/load-curve-report`, `/combined-report` and `GET /raw?f=agg(…)` report 1 for all-L1 data and 3 as soon as one
+  value is L3; a sum without any value with a quality reports 0 (also the aggregate slots of `f=agg`, which
+  started at 1). **Contract change** of the JSON fields `qoVConsumer`/`qoVProducer` and of the `qov` of `f=agg`
+  (no known consumer displays them). The stored day sums are recomputed once: `daySumVersion` 3 → 4, each stored
+  day is read as missing and computed from its rows by the first report or `/daily` that needs it, no step at
+  start. **Not part of this change:** the rule's „missing value of a participating metering point counts as L3“.
+  The metadata cannot tell it from a metering point that does not take part (`cpmeta` period = span of the data
+  that arrived, no activation or inactive dates); a missing value does not count for the quality of a sum.
+  Unchanged: billing check, Excel summary sheet and `POST /daily`.
 - **`estore move` refuses a producer** (tracking energystore 261205-mm4). Before, the command copied no rows for a
   producer but still flipped its direction in `cpmeta/0`. It now stops with an error before anything is written;
   moving a producer to a consumer is not supported.

@@ -15,32 +15,28 @@ import (
 // value can differ.
 
 // HourValues are the summed values of all consumers and producers in the rows of one wall-clock hour.
-// QoVConsumer and QoVProducer are the worst quality (calcQoV from 0): every result of the dashboard queries
-// starts at 0 and folds with calcQoV, which ignores 1, so the fold of an hour stands for all its values.
+// QoVConsumer and QoVProducer are the worst quality of all value columns (mergeQoV from 0): every result of the
+// dashboard queries starts at 0 and folds with mergeQoV, so the fold of an hour stands for all its values.
 type HourValues struct {
 	Consumed, Allocated, Distributed, Produced, Unused float64
 	QoVConsumer, QoVProducer                           int
 }
 
 // AddLine adds a row as the dashboard queries add it: G.01, G.02 and G.03 of every consumer, production and
-// surplus of every producer, and the quality of G.01 and of the production. A change here changes the stored
+// surplus of every producer, and the quality of every value column. A change here changes the stored
 // day sums: bump daySumVersion (calculation/daysum.go).
 func (h *HourValues) AddLine(line *model.RawSourceLine) {
 	for i := 0; i+2 < len(line.Consumers); i += 3 {
 		h.Consumed += line.Consumers[i]
 		h.Allocated += line.Consumers[i+1]
 		h.Distributed += line.Consumers[i+2]
-		if i < len(line.QoVConsumers) {
-			h.QoVConsumer = calcQoV(h.QoVConsumer, line.QoVConsumers[i])
-		}
 	}
+	h.QoVConsumer = mergeQoVs(h.QoVConsumer, line.QoVConsumers)
 	for i := 0; i+1 < len(line.Producers); i += 2 {
 		h.Produced += line.Producers[i]
 		h.Unused += line.Producers[i+1]
-		if i < len(line.QoVProducers) {
-			h.QoVProducer = calcQoV(h.QoVProducer, line.QoVProducers[i])
-		}
 	}
+	h.QoVProducer = mergeQoVs(h.QoVProducer, line.QoVProducers)
 }
 
 func (h *HourValues) add(o *HourValues) {
@@ -49,8 +45,8 @@ func (h *HourValues) add(o *HourValues) {
 	h.Distributed += o.Distributed
 	h.Produced += o.Produced
 	h.Unused += o.Unused
-	h.QoVConsumer = calcQoV(h.QoVConsumer, o.QoVConsumer)
-	h.QoVProducer = calcQoV(h.QoVProducer, o.QoVProducer)
+	h.QoVConsumer = mergeQoV(h.QoVConsumer, o.QoVConsumer)
+	h.QoVProducer = mergeQoV(h.QoVProducer, o.QoVProducer)
 }
 
 // line is h as one row of one consumer and one producer, for the addToResult functions of the consumers.

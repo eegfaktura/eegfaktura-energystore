@@ -42,22 +42,14 @@ func (id *EnergySummary) addToResult(ctx *EngineContext, t time.Time, line *mode
 		id.Result.Consumed += line.Consumers[i]
 		id.Result.Allocated += line.Consumers[i+1]
 		id.Result.Distributed += line.Consumers[i+2]
-		if len(line.QoVConsumers) > i+3 {
-			id.Result.QoVConsumer = calcQoV(id.Result.QoVConsumer, line.QoVConsumers[i])
-		} else {
-			id.Result.QoVConsumer = calcQoV(id.Result.QoVConsumer, 1)
-		}
 	}
+	id.Result.QoVConsumer = mergeQoVs(id.Result.QoVConsumer, line.QoVConsumers)
 
 	pLen := len(line.Producers)
 	pLen = pLen - (pLen % 2)
 	for i := 0; i < pLen; i += 2 {
 		id.Result.Produced += line.Producers[i]
-		if len(line.QoVProducers) > i+2 {
-			id.Result.QoVProducer = calcQoV(id.Result.QoVProducer, line.QoVProducers[i])
-		} else {
-			id.Result.QoVProducer = calcQoV(id.Result.QoVProducer, 1)
-		}
 	}
+	id.Result.QoVProducer = mergeQoVs(id.Result.QoVProducer, line.QoVProducers)
 	return nil
 }

@@ -13,7 +13,6 @@ import (
 	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/model"
 	"at.ourproject/energystore/store/ebow"
-	"at.ourproject/energystore/utils"
 )
 
 // Stage 2 of the concept "Tagessummen im energystore (v1)": the dashboard queries from the hour values of the
@@ -146,45 +145,6 @@ func requireClose(t *testing.T, want, got interface{}, path string) {
 	}
 }
 
-// commonQoV is the quality of the summary from the hour values: the worst value other than 1 of G.01 of all
-// consumers (production of all producers) in the rows of the days first..last, 0 if there is none.
-func commonQoV(lines []*model.RawSourceLine, first, last time.Time) [2]int {
-	var cons, prod int
-	from := fmt.Sprintf("CP/%.4d/%.2d/%.2d/", first.Year(), first.Month(), first.Day())
-	until := fmt.Sprintf("CP/%.4d/%.2d/%.2d/~", last.Year(), last.Month(), last.Day())
-	for _, l := range lines {
-		if l.Id < from || l.Id > until {
-			continue
-		}
-		for i := 0; i+2 < len(l.Consumers) && i < len(l.QoVConsumers); i += 3 {
-			if v := l.QoVConsumers[i]; v != 1 {
-				cons = max(cons, v)
-			}
-		}
-		for i := 0; i+1 < len(l.Producers) && i < len(l.QoVProducers); i += 2 {
-			if v := l.QoVProducers[i]; v != 1 {
-				prod = max(prod, v)
-			}
-		}
-	}
-	return [2]int{cons, prod}
-}
-
-// withSummaryQoV sets the qualities of the summary in want (a summary or a combined report) to the common QoV.
-func withSummaryQoV(want []interface{}, qov [2]int) []interface{} {
-	for _, part := range want {
-		m := part.(map[string]interface{})
-		if data, ok := m["reportData"]; ok {
-			if m["reportName"] == "summary" {
-				withSummaryQoV(data.([]interface{}), qov)
-			}
-			continue
-		}
-		m["qoVConsumer"], m["qoVProducer"] = float64(qov[0]), float64(qov[1])
-	}
-	return want
-}
-
 type dashQuery struct {
 	name string
 	run  func(start, end time.Time) (interface{}, error)
@@ -200,7 +160,7 @@ var dashQueries = []dashQuery{
 
 // compareDashboard runs every query over every period from the rows (switch off), then from an empty and a
 // filled day-sum store, and compares; combined (made of the others) over the first period and months only (CI time).
-func compareDashboard(t *testing.T, db *ebow.BowStorage, lines []*model.RawSourceLine, periods [][2]time.Time) {
+func compareDashboard(t *testing.T, db *ebow.BowStorage, periods [][2]time.Time) {
 	for n, p := range periods {
 		for _, q := range dashQueries {
 			if q.name == "combined" && n > 0 && p[1].Sub(p[0]) > 31*24*time.Hour {
@@ -212,9 +172,6 @@ func compareDashboard(t *testing.T, db *ebow.BowStorage, lines []*model.RawSourc
 				rows, err := q.run(p[0], p[1])
 				require.NoError(t, err)
 				want := asJSON(t, rows)
-				if q.name == "combined" {
-					want = withSummaryQoV(want, commonQoV(lines, p[0], p[1]))
-				}
 				setDaySums(t, true)
 				for i, state := range []string{"empty store", "filled store"} {
 					got, err := q.run(p[0], p[1])
@@ -263,18 +220,18 @@ func dashPeriods() [][2]time.Time {
 // that starts there is reported from both paths (fixed error 261130-mm6).
 func TestDashboardFromHours(t *testing.T) {
 	lines := dashRows(dashLastQH)
-	compareDashboard(t, dashStore(t, lines), lines, dashPeriods())
+	compareDashboard(t, dashStore(t, lines), dashPeriods())
 }
 
 // The data end at 00:15: the last segment is reported.
 func TestDashboardFromHoursLastSegment(t *testing.T) {
 	lines := dashRows("CP/2025/12/01/00/15/00")
-	compareDashboard(t, dashStore(t, lines), lines, [][2]time.Time{
+	compareDashboard(t, dashStore(t, lines), [][2]time.Time{
 		{day(2025, 11, 1), day(2025, 12, 10)}, {day(2025, 11, 20), day(2025, 12, 10)}, {day(2025, 12, 1), day(2025, 12, 31)},
 	})
 }
 
-// Summary of every period code; its quality counts every meter (common QoV).
+// Summary of every period code; its quality counts every meter and column, as from the rows.
 func TestDashboardSummaryFromHours(t *testing.T) {
 	lines := dashRows(dashLastQH)
 	db := dashStore(t, lines)
@@ -293,12 +250,10 @@ func TestDashboardSummaryFromHours(t *testing.T) {
 	for _, p := range periods {
 		t.Run(fmt.Sprintf("%s%d-%d", p.code, p.year, p.segment), func(t *testing.T) {
 			t.Cleanup(func() { require.NoError(t, db.DropDaySums()) })
-			start, end, err := utils.PeriodToStartEndTime(p.year, p.segment, p.code)
-			require.NoError(t, err)
 			setDaySums(t, false)
 			rows, err := EnergySummary(dashTenant, dashEcId, p.year, p.segment, p.code)
 			require.NoError(t, err)
-			want := withSummaryQoV(asJSON(t, rows), commonQoV(lines, start, end))
+			want := asJSON(t, rows)
 			setDaySums(t, true)
 			for _, state := range []string{"empty store", "filled store"} {
 				got, err := EnergySummary(dashTenant, dashEcId, p.year, p.segment, p.code)
