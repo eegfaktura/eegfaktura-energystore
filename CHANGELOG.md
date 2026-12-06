@@ -38,6 +38,8 @@ this changelog highlights the changes relevant for overview and operations.
   The metadata cannot tell it from a metering point that does not take part (`cpmeta` period = span of the data
   that arrived, no activation or inactive dates); a missing value does not count for the quality of a sum.
   Unchanged: billing check, Excel summary sheet and `POST /daily`.
+- **`MakeRawSourceLine` sizes `QoVProducers` by the producer count** (known-errors #46, pre-existing). It used the
+  consumer count, so the producer quality array of an empty row had the wrong length.
 - **`estore move` refuses a producer** (tracking energystore 261205-mm4). Before, the command copied no rows for a
   producer but still flipped its direction in `cpmeta/0`. It now stops with an error before anything is written;
   moving a producer to a consumer is not supported.

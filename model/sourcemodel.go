@@ -40,7 +40,7 @@ func (c RawSourceLine) DeepCopy(nConsumer, nProducer int) RawSourceLine {
 func MakeRawSourceLine(id string, consumerSize, producerSize int) *RawSourceLine {
 	return &RawSourceLine{Id: id,
 		Consumers: make([]float64, consumerSize), Producers: make([]float64, producerSize),
-		QoVConsumers: make([]int, consumerSize), QoVProducers: make([]int, consumerSize),
+		QoVConsumers: make([]int, consumerSize), QoVProducers: make([]int, producerSize),
 	}
 }
 
