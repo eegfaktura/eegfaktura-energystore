@@ -68,13 +68,13 @@ func (id *IntraDay) addToHour(hour int, line *model.RawSourceLine) {
 		id.Result[hour].Consumed += line.Consumers[i]
 		id.Result[hour].Allocated += line.Consumers[i+1]
 		id.Result[hour].Distributed += line.Consumers[i+2]
-		id.Result[hour].QoVConsumer = calcQoV(id.Result[hour].QoVConsumer, line.QoVConsumers[i])
 	}
+	id.Result[hour].QoVConsumer = mergeQoVs(id.Result[hour].QoVConsumer, line.QoVConsumers)
 	pLen := len(line.Producers)
 	pLen = pLen - (pLen % 2)
 	for i := 0; i < pLen; i += 2 {
 		id.Result[hour].Produced += line.Producers[i]
 		id.Result[hour].Unused += line.Producers[i+1]
-		id.Result[hour].QoVProducer = calcQoV(id.Result[hour].QoVProducer, line.QoVProducers[i])
 	}
+	id.Result[hour].QoVProducer = mergeQoVs(id.Result[hour].QoVProducer, line.QoVProducers)
 }

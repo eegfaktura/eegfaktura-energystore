@@ -102,8 +102,8 @@ func TestDashboardWriteDropsHours(t *testing.T) {
 	requireClose(t, asJSON(t, json.RawMessage(may())), asJSON(t, json.RawMessage(fromHours)), "after the write")
 }
 
-// Decision on open question 7b: the summary from the hour values counts the quality of the last consumer and
-// producer of a row, as the load curve and intra-day do; from the rows it leaves them out.
+// The summary counts the quality of the last consumer and producer of a row, from the rows and from the hour
+// values alike, as the load curve and intra-day do (known-errors #30, ES-15; open question 7b before).
 func TestDashboardSummaryCountsLastMeter(t *testing.T) {
 	var lines []*model.RawSourceLine
 	for h := 0; h < 24; h++ {
@@ -120,13 +120,13 @@ func TestDashboardSummaryCountsLastMeter(t *testing.T) {
 	}
 	setDaySums(t, false)
 	rows := summary()
-	assert.Equal(t, [2]int{0, 0}, [2]int{rows.QoVConsumer, rows.QoVProducer}, "rows: last meters left out")
+	assert.Equal(t, [2]int{3, 2}, [2]int{rows.QoVConsumer, rows.QoVProducer}, "rows: every meter")
 	hours, err := store.QueryIntraDayReport(dashTenant, dashEcId, day(2025, 5, 1), day(2025, 5, 31))
 	require.NoError(t, err)
 	assert.Equal(t, 3, hours[7].(*store.ReportData).QoVConsumer, "intra-day counts them")
 	assert.Equal(t, 2, hours[9].(*store.ReportData).QoVProducer, "intra-day counts them")
 
-	assert.Equal(t, 0.0, combinedSummaryQoV(t), "combined of one day from the rows")
+	assert.Equal(t, 3.0, combinedSummaryQoV(t), "combined of one day from the rows")
 
 	setDaySums(t, true)
 	assert.Equal(t, 3.0, combinedSummaryQoV(t), "combined of one day from the hour values")

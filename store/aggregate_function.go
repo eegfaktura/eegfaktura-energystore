@@ -79,9 +79,6 @@ func (agg *Aggregate) HandleInit(ctx *EngineContext) error {
 		Producers:    make([]float64, ctx.countProd*2),
 		QoVConsumers: make([]int, ctx.countCons*3),
 		QoVProducers: make([]int, ctx.countProd*2)}
-
-	agg.cache.QoVConsumers = utils.InitSlice(1, agg.cache.QoVConsumers)
-	agg.cache.QoVProducers = utils.InitSlice(1, agg.cache.QoVProducers)
 	return nil
 }
 
@@ -99,12 +96,25 @@ func (agg *Aggregate) HandleFinish(ctx *EngineContext) error {
 	return agg.addToResult(ctx, agg.cacheTime.Time, &agg.cache)
 }
 
-func calcQoV(current, target int) int {
-	if current != 1 {
-		if target > current && target != 1 {
-			return target
-		}
+// mergeQoV is the fold of every aggregate: the quality of a sum is the worst quality of the values that went
+// into it (L1 < L2 < L3), after the ebUtilities "Regelung für das Qualitätsmanagement der Smart-Meter-Kommunikation
+// und Methodiken zur Ersatzwertbildung" (valid from 07.10.2024): "Der schlechteste Status eines einzelnen
+// Zählpunktes im Aggregat ergibt den Status des Aggregates." 0 means no value: current starts at 0, a next of 0
+// (no value, other method) or outside 1..3 does not count, and a sum without any value stays 0.
+// Not implemented: "Fehlen Messwerte zu einem der teilnehmenden Zählpunkte ... L3-Wert". cpmeta's period is the
+// span of the data that arrived (updateMetaCP), so it cannot tell a missing value of a participating metering
+// point from a point that does not participate (tracking energystore #30, ES-15).
+func mergeQoV(current, next int) int {
+	if next < 1 || next > 3 {
 		return current
 	}
-	return target
+	return max(current, next)
+}
+
+// mergeQoVs folds every value of qov into current, so a short array counts what it has and does not reset.
+func mergeQoVs(current int, qov []int) int {
+	for _, q := range qov {
+		current = mergeQoV(current, q)
+	}
+	return current
 }

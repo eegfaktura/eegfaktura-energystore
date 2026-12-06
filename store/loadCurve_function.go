@@ -92,24 +92,15 @@ func (lc *LoadCurve) addToResult(ctx *EngineContext, t time.Time, line *model.Ra
 		lc.Result[sn].Consumed += line.Consumers[i]
 		lc.Result[sn].Allocated += line.Consumers[i+1]
 		lc.Result[sn].Distributed += line.Consumers[i+2]
-		if len(line.QoVConsumers) > i {
-			lc.Result[sn].QoVConsumer = calcQoV(lc.Result[sn].QoVConsumer, line.QoVConsumers[i])
-		} else {
-			lc.Result[sn].QoVConsumer = 0
-		}
 	}
+	lc.Result[sn].QoVConsumer = mergeQoVs(lc.Result[sn].QoVConsumer, line.QoVConsumers)
 	pLen := len(line.Producers)
 	pLen = pLen - (pLen % 2)
 	for i := 0; i < pLen; i += 2 {
 		lc.Result[sn].Produced += line.Producers[i]
 		lc.Result[sn].Unused += line.Producers[i+1]
-		if len(line.QoVProducers) > i {
-			lc.Result[sn].QoVProducer = calcQoV(lc.Result[sn].QoVProducer, line.QoVProducers[i])
-		} else {
-			lc.Result[sn].QoVProducer = 0
-		}
-
 	}
+	lc.Result[sn].QoVProducer = mergeQoVs(lc.Result[sn].QoVProducer, line.QoVProducers)
 
 	cCon, cPro := CountMembersPeriod(ctx, start, t)
 	lc.Result[sn].CntConsumer = cCon

@@ -207,7 +207,7 @@ func (bc *BillingCheck) countMissing() {
 // slotQuality reports whether one metering point (width 3 for consumers, 2 for producers) has a
 // value (quality not L0) and an L3 value in the line. The import grows the arrays only up to the
 // highest index written, so they may end inside the block: a missing value is L0, a value without
-// quality counts as L1 (as in EnergySummary).
+// quality counts as L1.
 func slotQuality(values []float64, qovs []int, idx, width int) (hasValue, hasL3 bool) {
 	for k := idx * width; k < idx*width+width; k++ {
 		if k >= len(values) {

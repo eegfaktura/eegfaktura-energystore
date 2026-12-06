@@ -117,7 +117,6 @@ func TestSliceHelpers(t *testing.T) {
 	assert.Equal(t, 0, GetInt([]int{1}, -1))
 	assert.Equal(t, 1, GetInt([]int{1}, 0))
 	assert.Equal(t, 1.235, RoundToFixed(1.23456, 3))
-	assert.Equal(t, []int{4, 4}, InitSlice(4, make([]int, 2)))
 
 	c, p := CountConsumerProducer([]*model.CounterPointMeta{{Dir: model.CONSUMER_DIRECTION}, {Dir: model.PRODUCER_DIRECTION}, {Dir: model.CONSUMER_DIRECTION}})
 	assert.Equal(t, 2, c)

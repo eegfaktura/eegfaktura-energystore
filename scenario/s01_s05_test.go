@@ -60,10 +60,8 @@ func TestS01_OneConsumerOneProducer(t *testing.T) {
 	testsupport.InDelta(t, sum(values(prod, 96)), s.Produced)
 }
 
-// The summary of all-L1 data must report quality 1; it starts at 0 and calcQoV(0, 1) stays 0
-// (known-errors #30, F15 — the same start value as the load curve and the intra-day report).
+// The summary of all-L1 data reports quality 1 (known-errors #30, ES-15).
 func TestS01_SummaryQualityOfL1Data(t *testing.T) {
-	t.Skip("known-errors #30")
 	community(t)
 	day := time.Date(2026, 6, 1, 0, 0, 0, 0, vienna)
 	importMQTT(t, consumerMsg(day, 96, "L1"), producerMsg(day, 96, "L1"))
@@ -72,6 +70,18 @@ func TestS01_SummaryQualityOfL1Data(t *testing.T) {
 	s := summary.([]interface{})[0].(*store.ReportData)
 	assert.Equal(t, 1, s.QoVConsumer)
 	assert.Equal(t, 1, s.QoVProducer)
+}
+
+// The summary reports the worst quality of the community: one L3 producer makes the production L3 (ES-15).
+func TestS01_SummaryQualityIsTheWorst(t *testing.T) {
+	community(t)
+	day := time.Date(2026, 6, 1, 0, 0, 0, 0, vienna)
+	importMQTT(t, consumerMsg(day, 96, "L1"), producerMsg(day, 96, "L3"))
+	summary, err := calculation.EnergySummary(tenant, ecId, 2026, 6, "YM")
+	require.NoError(t, err)
+	s := summary.([]interface{})[0].(*store.ReportData)
+	assert.Equal(t, 1, s.QoVConsumer)
+	assert.Equal(t, 3, s.QoVProducer)
 }
 
 // S2 — the spring day 2026-03-29 has 92 quarter hours; 01:45 is followed by 03:00.

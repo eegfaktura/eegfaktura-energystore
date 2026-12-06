@@ -14,9 +14,8 @@ func TestMakeRawSourceLineSizes(t *testing.T) {
 	assert.Len(t, l.Producers, 4)
 }
 
-// QoVProducers is sized with the consumer size (known-errors #46, sourcemodel.go:43).
+// QoVProducers is sized with the producer size (known-errors #46).
 func TestMakeRawSourceLineProducerQoVSize(t *testing.T) {
-	t.Skip("known-errors #46")
 	assert.Len(t, MakeRawSourceLine("CP/2026/06/01/00/00/00", 6, 4).QoVProducers, 4)
 }
 
