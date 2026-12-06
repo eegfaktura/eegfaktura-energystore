@@ -26,11 +26,6 @@ type EnergySheet struct {
 }
 
 func (es *EnergySheet) initSheet(ctx *RunnerContext) error {
-	//participantMeterMap := map[string]string{}
-	//for _, m := range ctx.cps {
-	//	participantMeterMap[m.MeteringPoint] = m.Name
-	//}
-
 	f := es.excel
 	_, err := f.NewSheet(es.name)
 	if err != nil {

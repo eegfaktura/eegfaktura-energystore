@@ -46,21 +46,6 @@ func (ss *SummarySheet) handleLine(ctx *RunnerContext, line *model.RawSourceLine
 		_ = ss.handleParticipantReport(ctx, p, consumerMatrix, producerMatrix, lineDate, line.QoVConsumers, line.QoVProducers)
 	}
 
-	//for i := 0; i < consumerMatrix.Rows && i < ctx.info.ConsumerCount; i += 1 {
-	//	ss.report.Consumed[i] += consumerMatrix.GetElm(i, 0)
-	//	ss.report.Shared[i] += consumerMatrix.GetElm(i, 1)
-	//	ss.report.Allocated[i] += consumerMatrix.GetElm(i, 2)
-	//	if (i*3)+2 < len(line.QoVConsumers) {
-	//		ss.qovConsumerSlice[i] = ss.qovConsumerSlice[i] && (ctx.checkBegin(lineDate, ctx.periodsConsumer[i].start) || ((line.QoVConsumers[(i*3)] == 1) && (line.QoVConsumers[(i*3)+1] == 1) && (line.QoVConsumers[(i*3)+2] == 1)))
-	//	}
-	//}
-	//for i := 0; i < producerMatrix.Rows && i < ctx.info.ProducerCount; i += 1 {
-	//	ss.report.Produced[i] += producerMatrix.GetElm(i, 0)
-	//	ss.report.Distributed[i] += producerMatrix.GetElm(i, 1)
-	//	if (i*2)+1 < len(line.QoVProducers) {
-	//		ss.qovProducerSlice[i] = ss.qovProducerSlice[i] && (ctx.checkBegin(lineDate, ctx.periodsProducer[i].start) || ((line.QoVProducers[(i*2)] == 1) && (line.QoVProducers[(i*2)+1] == 1)))
-	//	}
-	//}
 	return nil
 }
 
@@ -460,7 +445,6 @@ func sumMeterResult(s []SummaryMeterResult, elem func(e *SummaryMeterResult) flo
 	for _, e := range s {
 		sum = sum + elem(&e)
 	}
-	//fmt.Printf("Calc: SUM: %v\n", sum)
 	// Rounded like the per-meter cells: excelize writes at most 15 significant digits and cuts off the rest, so
 	// float noise of the sum (21547.977598999998) would otherwise land in the cell as 21547.9775989999.
 	return utils.RoundToFixed(sum, 6)

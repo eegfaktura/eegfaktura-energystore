@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"at.ourproject/energystore/internal/logging/glog"
@@ -130,20 +129,6 @@ func createRunnerContext(db ebow.IBowStorage, start, end time.Time, cps *ExportP
 		}
 	}
 
-	//metaCon := []*model.CounterPointMeta{}
-	//metaPro := []*model.CounterPointMeta{}
-	//for _, k := range cps.Cps {
-	//	if v, ok := metaMap[k.MeteringPoint]; ok {
-	//		if v.Dir == model.CONSUMER_DIRECTION {
-	//			metaCon = append(metaCon, v)
-	//		} else {
-	//			metaPro = append(metaPro, v)
-	//		}
-	//	}
-	//}
-	//meta := append(metaCon, metaPro...)
-	//countCons, countProd := utils.CountConsumerProducer(meta)
-
 	var _cps []*ParticipantCp
 	var producers []*ParticipantCp
 	var consumers []*ParticipantCp
@@ -237,10 +222,7 @@ func (er *EnergyRunner) run(db ebow.IBowStorage, f *excelize.File, start, end ti
 		return nil, err
 	}
 
-	sYear, sMonth, sDay := start.Year(), int(start.Month()), start.Day()
-	eYear, eMonth, eDay := end.Year(), int(end.Month()), end.Day()
-
-	iterCP := db.GetLineRange("CP", fmt.Sprintf("%.4d/%.2d/%.2d/", sYear, sMonth, sDay), fmt.Sprintf("%.4d/%.2d/%.2d/", eYear, eMonth, eDay))
+	iterCP := db.GetLineRange("CP", utils.DayKey(start), utils.DayKey(end))
 	defer iterCP.Close()
 
 	var _lineG1 model.RawSourceLine
@@ -346,7 +328,6 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 	participantCells := func(p *ParticipantCp, m *model.CounterPointMeta) []interface{} {
 		if p.Direction == model.CONSUMER_DIRECTION {
 			if utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
-				//if lineDate.Before(time.UnixMilli(p.ActiveSince)) || lineDate.After(time.UnixMilli(p.InactiveSince)) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},
@@ -360,7 +341,6 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 			}
 		} else {
 			if utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
-				//if lineDate.Before(time.UnixMilli(p.ActiveSince)) || lineDate.After(time.UnixMilli(p.InactiveSince)) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},

@@ -28,9 +28,8 @@ func (t TopicType) Tenant() string {
 }
 
 type MQTTStreamer struct {
-	client   mqtt.Client
-	outbound chan energyHistory
-	mutex    sync.Mutex
+	client mqtt.Client
+	mutex  sync.Mutex
 
 	// the subscription to restore after a reconnect (a broker without our persistent session has none);
 	// subCancel stops the running subscribe loop, so only one runs at a time
@@ -46,13 +45,13 @@ const (
 	subscribeRetryMax = time.Minute
 )
 
-func NewMqttStreamer() (*MQTTStreamer, error) {
+func NewMqttStreamer() *MQTTStreamer {
 	opts := clientOptions()
 	m := &MQTTStreamer{}
 	m.hookConnection(opts)
 	m.client = mqtt.NewClient(opts)
 
-	return m, nil
+	return m
 }
 
 // hookConnection subscribes again on every connect (a broker without our persistent session has no subscription).
@@ -85,7 +84,7 @@ func clientOptions() *mqtt.ClientOptions {
 	opts.SetOrderMatters(false)            // Allow out of order messages (use this option unless in order delivery is essential)
 	opts.ConnectTimeout = 30 * time.Second // Minimal delays on connect
 	opts.WriteTimeout = 30 * time.Second   // Minimal delays on writes
-	opts.KeepAlive = 60                    // Keepalive every 10 seconds so we quickly detect network outages
+	opts.KeepAlive = 60                    // Keepalive every 60 seconds so we quickly detect network outages
 	opts.PingTimeout = 30 * time.Second    // local broker so response should be quick
 
 	// Automate connection management (will keep trying to connect and will reconnect if network drops)
@@ -107,24 +106,15 @@ func clientOptions() *mqtt.ClientOptions {
 }
 
 func (m *MQTTStreamer) Connect() error {
-	client := m.client
-	if token := client.Connect(); token.Wait() && token.Error() != nil {
+	if token := m.client.Connect(); token.Wait() && token.Error() != nil {
 		return token.Error()
 	}
 
 	return nil
 }
 
-type MqttRoutes struct {
-	topic    string
-	callback mqtt.MessageHandler
-}
-
-func (m *MQTTStreamer) AddRoutes(routes ...MqttRoutes) {
-	client := m.client
-	for _, r := range routes {
-		client.AddRoute(r.topic, r.callback)
-	}
+func (m *MQTTStreamer) AddRoute(topic string, callback mqtt.MessageHandler) {
+	m.client.AddRoute(topic, callback)
 }
 
 // SubscribeTopic subscribes in the background and retries a failed or refused subscription (doubling pause, at most
@@ -202,13 +192,9 @@ func (m *MQTTStreamer) SendMessage(tenant string, msg *model.MqttEnergyMessage) 
 		return
 	}
 	token := m.client.Publish(fmt.Sprintf("eda/response/%s/protocol/cr_msg_history", tenant), 1, false, payload)
-	go func() {
-		<-token.Done()
-		if token.Error() != nil {
-			glog.Errorf("MQTT ERROR PUBLISHING: %v", token.Error())
-		}
-	}()
-	token.Wait()
+	if token.Wait() && token.Error() != nil {
+		glog.Errorf("MQTT ERROR PUBLISHING: %v", token.Error())
+	}
 }
 
 type energyHistory struct {

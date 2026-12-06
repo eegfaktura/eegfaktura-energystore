@@ -18,6 +18,7 @@ import (
 type laneRecorder struct {
 	sleep      time.Duration // per batch
 	panicEvery int           // every n-th batch of an executor panics (0: never)
+	closeGate  chan struct{} // if set, Close of an executor waits until it is closed
 
 	mu        sync.Mutex
 	starts    []string            // tenant per batch start, in order
@@ -88,6 +89,9 @@ func allTrue(n int) []bool {
 }
 
 func (f *fakeExecutor) Close() {
+	if gate := f.rec.closeGate; gate != nil {
+		<-gate
+	}
 	f.rec.mu.Lock()
 	defer f.rec.mu.Unlock()
 	if f.running.Load() > 0 {

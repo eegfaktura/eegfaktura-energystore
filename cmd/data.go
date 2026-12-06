@@ -56,7 +56,7 @@ func handleData(cmd *cobra.Command, args []string) error {
 	}
 	defer db.Close()
 
-	m, err := db.GetMeta("cpmeta/0")
+	m, err := db.GetMeta(model.MetaRecordId)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,6 @@ func handleData(cmd *cobra.Command, args []string) error {
 				preceedCnt = true
 			}
 		}
-		//fmt.Println()
 		if preceedCnt {
 			cnt = cnt + 1
 			if cnt > count {
@@ -138,10 +137,6 @@ func determinePeriod() (string, string, error) {
 	}
 
 	return beginPeriod, endPeriod, nil
-}
-
-func printHeadline() {
-
 }
 
 func mapMeta(cps []*model.CounterPointMeta) (cons map[int]*model.CounterPointMeta, prod map[int]*model.CounterPointMeta) {

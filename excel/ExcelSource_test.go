@@ -1,48 +1,16 @@
 package excel
 
 import (
+	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/model"
-	"at.ourproject/energystore/store/ebow"
 	"context"
 	"fmt"
 	"github.com/stretchr/testify/require"
 	"testing"
 )
 
-//var (
-//	db *store.BowStorage
-//)
-
-//func TestMain(m *testing.M) {
-//
-//	setUp()
-//
-//	retCode := m.Run()
-//
-//	setDown()
-//
-//	os.Exit(retCode)
-//}
-//
-//func setUp() {
-//	println("Setup TEST!!!!!!!!!!!")
-//	var err error
-//	db, err = store.OpenStorageTest("excelsource", "../../../rawdata/test")
-//	if err != nil {
-//		panic(err)
-//	}
-//}
-//
-//func setDown() {
-//	_ = db.Close()
-//	os.RemoveAll("../../../rawdata/test/excelsource")
-//
-//}
-
 func TestImportExcelEnergyFile(t *testing.T) {
-	db, err := ebow.OpenStorageTest("dashboard", "ecid", t.TempDir())
-	require.Nil(t, err)
-	defer db.CloseTestDriver()
+	db := testsupport.TempStore(t, "dash", "ecid")
 
 	excelFile, err := OpenExceFile("../test/221220 Testdaten Energiegemeinschaft 04-10 bis 18-12.xlsx")
 	require.NoError(t, err)
@@ -72,19 +40,12 @@ func TestImportExcelEnergyFile(t *testing.T) {
 	fmt.Printf("Consumer: %v\n", _line.Consumers)
 	fmt.Printf("Producer: %v\n", _line.Producers)
 
-	//for _, k := range yearSet {
-	//	err = calculation.CalculateMonthlyDash(db, fmt.Sprintf("%d", k), calculation.CalculateEEG)
-	//	require.NoError(t, err)
-	//}
-
 }
 
 func TestBuildMatixMetaStruct(t *testing.T) {
 
 	t.Run("Initiate Meta Struct", func(t *testing.T) {
-		db, err := ebow.OpenStorageTest("excelsource1", "ecid", t.TempDir())
-		require.NoError(t, err)
-		defer db.CloseTestDriver()
+		db := testsupport.TempStore(t, "excelsr1", "ecid")
 
 		header := excelHeader{
 			meteringPointId: map[int]string{
@@ -210,8 +171,6 @@ func TestBuildMatixMetaStruct(t *testing.T) {
 		cConsuption := 0
 		cGeneration := 0
 
-		//expectedIdx := []int{0, 3, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18}
-		//expectedSourceIdx := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0}
 		currentIdx := []int{}
 		currentSourceIdx := []int{}
 		for j := 0; j < len(cpMeta); j++ {
@@ -229,18 +188,12 @@ func TestBuildMatixMetaStruct(t *testing.T) {
 		require.Equal(t, 1, cGeneration)
 		require.Equal(t, 12, cConsuption)
 
-		//sort.Ints(currentIdx)
-		//require.ElementsMatch(t, expectedIdx, currentIdx)
-		//require.ElementsMatch(t, expectedSourceIdx, currentSourceIdx)
-
 		rawMeta := &model.RawSourceMeta{Id: fmt.Sprintf("cpmeta/%d", 0), CounterPoints: cpMeta, NumberOfMetering: 13}
 		err = db.SetMeta(rawMeta)
 	})
 
 	t.Run("Check MetaStruct", func(t *testing.T) {
-		db, err := ebow.OpenStorageTest("excelsource2", "ecid", t.TempDir())
-		require.NoError(t, err)
-		defer db.CloseTestDriver()
+		db := testsupport.TempStore(t, "excelsr2", "ecid")
 		header := excelHeader{
 			meteringPointId: map[int]string{
 				0:  "AT0030000000000000000000000000015", // 0
@@ -398,9 +351,7 @@ func TestBuildMatixMetaStruct(t *testing.T) {
 	})
 
 	t.Run("Initiate Metadata with 32 consumers and 1 producer", func(t *testing.T) {
-		db, err := ebow.OpenStorageTest("excelsource3", "ecid", t.TempDir())
-		require.NoError(t, err)
-		defer db.CloseTestDriver()
+		db := testsupport.TempStore(t, "excelsr3", "ecid")
 		header := excelHeader{
 			meteringPointId: map[int]string{
 				0:  "AT003000000000000000000Zaehlpkt01",
@@ -670,9 +621,7 @@ func TestBuildMatixMetaStruct(t *testing.T) {
 	})
 
 	t.Run("Initiate Metadata extended MM field", func(t *testing.T) {
-		db, err := ebow.OpenStorageTest("excelsource3", "ecid", t.TempDir())
-		require.NoError(t, err)
-		defer db.CloseTestDriver()
+		db := testsupport.TempStore(t, "excelsr3", "ecid")
 		header := excelHeader{
 			meteringPointId: map[int]string{
 				0:  "AT003000000000000000000Zaehlpkt01",

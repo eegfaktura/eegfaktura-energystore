@@ -53,7 +53,6 @@ func parseArgument(arg string) (AddCacheTimeFunc, error) {
 		if err != nil {
 			return nil, err
 		}
-		//arg = fmt.Sprintf("%dh", v*24)
 		return AddDate(0, 0, int(v)), nil
 	case 'w':
 		v, err := strconv.ParseInt(arg[:len(arg)-1], 10, 16)
@@ -68,7 +67,7 @@ func parseArgument(arg string) (AddCacheTimeFunc, error) {
 		}
 		return AddDate(0, int(v), 0), nil
 	default:
-		return nil, errors.New(fmt.Sprintf("detect wrong duration. Got '%s'. Expected (h..Hour, d..Day)", string(d)))
+		return nil, fmt.Errorf("detect wrong duration. Got '%s'. Expected (h..Hour, d..Day)", string(d))
 	}
 }
 
@@ -94,18 +93,6 @@ func (agg *Aggregate) HandleLine(ctx *EngineContext, line *model.RawSourceLine) 
 	}
 
 	return agg.CacheLine(ctx, ts, line, agg.addToResult)
-	//if ts.Before(agg.cacheTime.Time) {
-	//	return agg.addToCache(line)
-	//}
-	//
-	//err = agg.addToResult(ctx, agg.cacheTime.Time, &agg.cache)
-	//if err != nil {
-	//	return err
-	//}
-	//
-	//agg.cache = line.DeepCopy(ctx.countCons, ctx.countProd)
-	//agg.cacheTime = agg.cacheTime.AddTs(agg.cacheTsFn)
-	//return nil
 }
 
 func (agg *Aggregate) HandleFinish(ctx *EngineContext) error {

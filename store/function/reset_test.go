@@ -14,7 +14,7 @@ import (
 // The reset store: consumers C0 (idx 0), C1 (idx 1), producer P0 (idx 0); three slots of one day
 // and one slot of the next day, which lies outside the reset range.
 func resetStore(t *testing.T) (*ebow.BowStorage, []string) {
-	db, _ := testsupport.TestDriverStore(t, "te100001", "RC100001")
+	db := testsupport.TempStore(t, "te100001", "RC100001")
 	require.NoError(t, db.SetMeta(testsupport.CpMeta(
 		testsupport.Consumer("C0", 0, "01.06.2026 00:00:00", "02.06.2026 23:45:00"),
 		testsupport.Consumer("C1", 1, "01.06.2026 00:00:00", "02.06.2026 23:45:00"),

@@ -353,7 +353,6 @@ func TestAggregateFunction(t *testing.T) {
 				tt.want(t, agg.GetResult())
 			}
 			printResult(agg.GetResult())
-			//assert.Equalf(t, tt.want, agg.GetResult(), "NewAggregateFunction(%v, %v)", tt.args.args, tt.args.cps)
 		})
 	}
 }

@@ -113,7 +113,6 @@ func TestImportExcelEnergyFileNew(t *testing.T) {
 				}
 			}
 		}
-		//require.NoError(t, err)
 		assert.ElementsMatch(t, line, expectedLines)
 	})
 
@@ -152,7 +151,6 @@ func TestImportExcelEnergyFileNew(t *testing.T) {
 				}
 			}
 		}
-		//require.NoError(t, err)
 		assert.ElementsMatch(t, line, expectedLines)
 	})
 
@@ -191,7 +189,6 @@ func TestImportExcelEnergyFileNew(t *testing.T) {
 				}
 			}
 		}
-		//require.NoError(t, err)
 		assert.ElementsMatch(t, line, expectedLines)
 	})
 }

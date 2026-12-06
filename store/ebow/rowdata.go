@@ -29,25 +29,13 @@ func ClosePool() {
 	connectionPool.Close()
 }
 
-//type ebowLogger struct {
-//	level glog.Level
-//}
-
-//func (el ebowLogger) Infof(format string, args ...interface{}) {
-//	glog.V(el.level).Infof(format, args...)
-//}
-//
-//func (el ebowLogger) Warningf(format string, args ...interface{}) {
-//	glog.Warningf(format, args...)
-//}
-//
-//func (el ebowLogger) Errorf(format string, args ...interface{}) {
-//	glog.Errorf(format, args...)
-//}
-//
-//func (el ebowLogger) Debugf(format string, args ...interface{}) {
-//	glog.V(el.level).Infof(format, args...)
-//}
+// ResetPool closes every store of the pool and replaces it with a new, open one of the production size. For tests:
+// ClosePool is one-way, but tests need a fresh pool per temporary persistence path, because the pool caches stores
+// by tenant/ecId, not by path, for as long as a handle is out.
+func ResetPool() {
+	connectionPool.Close()
+	connectionPool = NewPool(20)
+}
 
 // Prevent multiple goroutines from accessing the same resource at the same time (forces turn taking)
 type Turns struct {
@@ -96,7 +84,6 @@ type BowStorage struct {
 	dbObject *DbObject
 	tenant   string
 	ecId     string
-	unlock   func()
 
 	// discarded: keys of the days whose sums writes through this handle dropped (TakeDiscardedDays)
 	discarded map[string]bool
@@ -124,7 +111,7 @@ func OpenStorage(tenant, ecId string) (*BowStorage, error) {
 	if db == nil {
 		return nil, errors.New("failed to connect to database")
 	}
-	return &BowStorage{db.Db, db, tenant, ecId, nil, nil}, nil
+	return &BowStorage{db.Db, db, tenant, ecId, nil}, nil
 }
 
 func (b *BowStorage) Close() {

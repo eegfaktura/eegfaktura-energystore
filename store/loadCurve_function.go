@@ -57,7 +57,6 @@ func (lc *LoadCurve) HandleLine(ctx *EngineContext, line *model.RawSourceLine) e
 		return err
 	}
 
-	//fmt.Printf("Count Consumers: %d, Count Producers: %d\n", int(len(line.Consumers)/3)+1, int(len(line.Producers)/3))
 	return lc.CacheLine(ctx, ts, line, lc.addToResult)
 }
 

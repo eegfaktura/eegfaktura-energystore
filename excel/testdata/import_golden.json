@@ -1,0 +1,6 @@
+{
+  "221220 Testdaten Energiegemeinschaft 04-10 bis 18-12": {"rows": 7200, "meters": 34, "sha256": "9643df8a374a49c88fdea5d587b64ccc4a4d18dcc4eaad206ea3f348c74793cd"},
+  "ShortTest-Energiedaten New": {"rows": 4, "meters": 8, "sha256": "3512b70af32d22bb3e581815fab8ef28fcd9a45fcc27de390393b47beea19a12"},
+  "ShortTest-Energiedaten-double-ids": {"rows": 3, "meters": 8, "sha256": "108f6546a8ab1573a61ff0a04451418b6473ee8bf53ef876296c9a060004df26"},
+  "ShortTest-EnergiedatenExtention": {"rows": 11, "meters": 7, "sha256": "375fc70da7fd8704777acde297e50765d6f2e976ad9e1cfdc591f4fd31e4039c"}
+}

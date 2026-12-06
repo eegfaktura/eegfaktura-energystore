@@ -67,7 +67,7 @@ func EnergyReportV2(tenant, ecid string, participants []model.ParticipantReport,
 	// "meta" is a list, never null (also without any CONSUMPTION/GENERATION entry).
 	response.Meta = []*model.CounterPointMeta{}
 	var meta *model.RawSourceMeta
-	if meta, err = db.GetMeta(fmt.Sprintf("cpmeta/%d", 0)); err != nil {
+	if meta, err = db.GetMeta(model.MetaRecordId); err != nil {
 		// No meta record: no energy data was ever imported for the community. That is an empty
 		// report, not an error (web#191 mapped the 500 "Record doesn't exist" to one).
 		if errors.Is(err, ebow.ErrNotFound) {

@@ -29,10 +29,6 @@ const (
 var (
 	kcConfig map[string]*keycloakConfig
 	verifier *oidc.IDTokenVerifier
-	// VerifyTokenClaims pluggable verification function used by middlewares and tests.
-	// InitKeycloak should set this to the real verifier at startup.
-	// Tests override it to avoid network calls.
-	VerifyTokenClaims func(ctx context.Context, token string) (*PlatformClaims, error)
 
 	ErrNoAuthorization   = errors.New("authorization header missing")
 	ErrInvalidAuthSchema = errors.New("invalid authorization schema")
@@ -142,16 +138,9 @@ func readKeycloakConfig() (map[string]*keycloakConfig, error) {
 	return kcConfig, err
 }
 
-// verifyAndExtractClaims tries the test-hook VerifyTokenClaims (if present) and
-// falls back to the actual OIDC verifier otherwise. It always returns a populated
+// verifyAndExtractClaims verifies the token with the OIDC verifier. It always returns a populated
 // PlatformClaims or an error.
 func verifyAndExtractClaims(ctx context.Context, token string) (*PlatformClaims, error) {
-	// If a test hook / custom verifier is provided, use it.
-	if VerifyTokenClaims != nil {
-		return VerifyTokenClaims(ctx, token)
-	}
-
-	// Fallback to OIDC verifier
 	if verifier == nil {
 		return nil, fmt.Errorf("oidc verifier not initialized")
 	}
@@ -183,36 +172,45 @@ func parseBearerTokenFromHeader(r *http.Request) (string, error) {
 	return token, nil
 }
 
+// authenticate checks the bearer token and the tenant header of r. On a refusal it has answered (403 for a
+// missing token or tenant, 401 for an invalid token, tenantRefused when the tenant is not the caller's) and
+// ok is false. The tenant is the header's, as sent.
+func authenticate(w http.ResponseWriter, r *http.Request, tenantRefused int) (claims *PlatformClaims, tenant string, superuser, ok bool) {
+	jwtToken, err := parseBearerTokenFromHeader(r)
+	if err != nil {
+		glog.ErrorContextf(r.Context(), "No Access_token in request or invalid Authorization: %v\n", err)
+		w.WriteHeader(http.StatusForbidden)
+		return nil, "", false, false
+	}
+
+	claims, err = verifyAndExtractClaims(context.Background(), jwtToken)
+	if err != nil {
+		glog.ErrorContextf(r.Context(), "%v", err)
+		w.WriteHeader(http.StatusUnauthorized)
+		w.Write([]byte(err.Error()))
+		return nil, "", false, false
+	}
+
+	tenant = getTenant(r)
+	if len(tenant) == 0 {
+		glog.WarningContext(r.Context(), "Unauthorized access without tenant")
+		w.WriteHeader(http.StatusForbidden)
+		return nil, "", false, false
+	}
+	superuser = hasRole(claims.RealmAccess.Roles, "superuser")
+	if !superuser && !contains(claims.Tenants, tenant) {
+		glog.WarningContext(r.Context(), "Unauthorized access: tenant check failed")
+		w.WriteHeader(tenantRefused)
+		return nil, "", false, false
+	}
+	return claims, tenant, superuser, true
+}
+
 func GQLProtect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		jwtToken, err := parseBearerTokenFromHeader(r)
-		if err != nil {
-			glog.ErrorContextf(r.Context(), "No Access_token in request or invalid Authorization: %v\n", err)
-			w.WriteHeader(http.StatusForbidden)
+		claims, tenant, superuser, ok := authenticate(w, r, http.StatusUnauthorized)
+		if !ok {
 			return
-		}
-
-		claims, err := verifyAndExtractClaims(context.Background(), jwtToken)
-		if err != nil {
-			glog.ErrorContextf(r.Context(), "%v", err)
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(err.Error()))
-			return
-		}
-
-		tenant := getTenant(r)
-		if len(tenant) == 0 {
-			glog.WarningContext(r.Context(), "Unauthorized access without tenant")
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-		superuser := hasRole(claims.RealmAccess.Roles, "superuser")
-		if !superuser {
-			if contains(claims.Tenants, tenant) == false {
-				glog.WarningContext(r.Context(), "Unauthorized access: tenant check failed")
-				w.WriteHeader(http.StatusUnauthorized)
-				return
-			}
 		}
 
 		// Die Resolver bekommen tenant als Argument; geprueft ist nur der Header. Den geprueften
@@ -228,34 +226,9 @@ func GQLProtect(next http.Handler) http.Handler {
 
 func verifyRequest(handler JWTHandlerFunc) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		jwtToken, err := parseBearerTokenFromHeader(r)
-		if err != nil {
-			glog.ErrorContextf(r.Context(), "No Access_token in request or invalid Authorization: %v\n", err)
-			w.WriteHeader(http.StatusForbidden)
+		claims, tenant, _, ok := authenticate(w, r, http.StatusForbidden)
+		if !ok {
 			return
-		}
-
-		claims, err := verifyAndExtractClaims(context.Background(), jwtToken)
-		if err != nil {
-			glog.ErrorContextf(r.Context(), "%v", err)
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(err.Error()))
-			return
-		}
-
-		tenant := getTenant(r)
-		if len(tenant) == 0 {
-			glog.WarningContext(r.Context(), "Unauthorized access without tenant")
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-		superuser := hasRole(claims.RealmAccess.Roles, "superuser")
-		if !superuser {
-			if contains(claims.Tenants, tenant) == false {
-				glog.WarningContext(r.Context(), "Unauthorized access: tenant check failed")
-				w.WriteHeader(http.StatusForbidden)
-				return
-			}
 		}
 
 		logging.SetCaller(r.Context(), tenant, claims.AuthorizedParty)

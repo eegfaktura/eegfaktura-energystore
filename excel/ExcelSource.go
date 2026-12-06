@@ -162,58 +162,47 @@ func buildMatrixMetaStruct(db ebow.IBowStorage, excelHeader excelHeader) (map[in
 	meteringIdSet := map[string]int{}
 	headerFilter := filterExcelHeaderCol("MM", "TOTAL")
 
+	// the column of each meter code in the pair of a metering point
+	column := func(p *pair, code MeterCodeType) *int {
+		switch code {
+		case Total:
+			return &p.value
+		case Share, Profit:
+			return &p.vG2
+		case Coverage:
+			return &p.vG3
+		case TotalTF:
+			return &p.vG1TF
+		case ProfitTF:
+			return &p.vG2TF
+		case CoverageTF:
+			return &p.vG3TF
+		}
+		return nil
+	}
+
 	for i := 0; i < len(excelHeader.meteringPointId); i++ {
-		if headerFilter(strings.ToUpper(excelHeader.meteringPointId[i])) {
-			if i < len(excelHeader.meterCode) {
-				if v, err := ensureMeteringPoint(excelHeader.meteringPointId[i]); err == nil {
-					if excelHeader.meterCode[i] == Total {
-						if _, ok := meteringIdSet[v]; !ok && strings.ToLower(v) != "total" {
-							meteringIdSet[v] = i
-							if _ms, ok := msSet[v]; ok {
-								_ms.value = i
-								msSet[v] = _ms
-							} else {
-								msSet[v] = pair{v, i, -1, -1, -1, -1, -1, excelHeader.energyDirection[i], excelHeader.periodEnd[i], excelHeader.periodStart[i]}
-							}
-						}
-					} else if strings.ToLower(v) != "total" && (excelHeader.meterCode[i] == Share || excelHeader.meterCode[i] == Profit) {
-						if _ms, ok := msSet[v]; ok {
-							_ms.vG2 = i
-							msSet[v] = _ms
-						} else {
-							msSet[v] = pair{v, -1, i, -1, -1, -1, -1, excelHeader.energyDirection[i], excelHeader.periodEnd[i], excelHeader.periodStart[i]}
-						}
-					} else if strings.ToLower(v) != "total" && excelHeader.meterCode[i] == Coverage {
-						if _ms, ok := msSet[v]; ok {
-							_ms.vG3 = i
-							msSet[v] = _ms
-						} else {
-							msSet[v] = pair{v, -1, -1, i, -1, -1, -1, excelHeader.energyDirection[i], excelHeader.periodEnd[i], excelHeader.periodStart[i]}
-						}
-					} else if strings.ToLower(v) != "total" && excelHeader.meterCode[i] == TotalTF {
-						if _ms, ok := msSet[v]; ok {
-							_ms.vG1TF = i
-							msSet[v] = _ms
-						} else {
-							msSet[v] = pair{v, -1, -1, -1, i, -1, -1, excelHeader.energyDirection[i], excelHeader.periodEnd[i], excelHeader.periodStart[i]}
-						}
-					} else if strings.ToLower(v) != "total" && excelHeader.meterCode[i] == ProfitTF {
-						if _ms, ok := msSet[v]; ok {
-							_ms.vG2TF = i
-							msSet[v] = _ms
-						} else {
-							msSet[v] = pair{v, -1, -1, -1, -1, i, -1, excelHeader.energyDirection[i], excelHeader.periodEnd[i], excelHeader.periodStart[i]}
-						}
-					} else if strings.ToLower(v) != "total" && excelHeader.meterCode[i] == CoverageTF {
-						if _ms, ok := msSet[v]; ok {
-							_ms.vG3TF = i
-							msSet[v] = _ms
-						} else {
-							msSet[v] = pair{v, -1, -1, -1, -1, -1, i, excelHeader.energyDirection[i], excelHeader.periodEnd[i], excelHeader.periodStart[i]}
-						}
-					}
-				}
+		if !headerFilter(strings.ToUpper(excelHeader.meteringPointId[i])) || i >= len(excelHeader.meterCode) {
+			continue
+		}
+		v, err := ensureMeteringPoint(excelHeader.meteringPointId[i])
+		if err != nil || strings.ToLower(v) == "total" {
+			continue
+		}
+		code := excelHeader.meterCode[i]
+		if code == Total {
+			if _, ok := meteringIdSet[v]; ok {
+				continue
 			}
+			meteringIdSet[v] = i
+		}
+		p, ok := msSet[v]
+		if !ok {
+			p = pair{v, -1, -1, -1, -1, -1, -1, excelHeader.energyDirection[i], excelHeader.periodEnd[i], excelHeader.periodStart[i]}
+		}
+		if col := column(&p, code); col != nil {
+			*col = i
+			msSet[v] = p
 		}
 	}
 
@@ -251,32 +240,12 @@ func buildMatrixMetaStruct(db ebow.IBowStorage, excelHeader excelHeader) (map[in
 		_, ok := storedCpMeta[kv.key]
 		if !ok {
 			meterpoint := kv.key
-			switch kv.dir {
-			case model.CONSUMER_DIRECTION:
-				metaInfo.ConsumerCount += 1
-				metaInfo.MaxConsumerIdx += 1
-				storedCpMeta[meterpoint] = &model.CounterPointMeta{
-					ID:          fmt.Sprintf("%.3d", len(storedCpMeta)),
-					SourceIdx:   metaInfo.MaxConsumerIdx,
-					Name:        meterpoint,
-					Dir:         model.CONSUMER_DIRECTION,
-					PeriodStart: kv.begin,
-					PeriodEnd:   kv.end,
-				}
-			case model.PRODUCER_DIRECTION:
-				metaInfo.ProducerCount += 1
-				metaInfo.MaxProducerIdx += 1
-				storedCpMeta[meterpoint] = &model.CounterPointMeta{
-					ID:          fmt.Sprintf("%.3d", len(storedCpMeta)),
-					SourceIdx:   metaInfo.MaxProducerIdx,
-					Name:        meterpoint,
-					Dir:         model.PRODUCER_DIRECTION,
-					PeriodStart: kv.begin,
-					PeriodEnd:   kv.end,
-				}
-			default:
+			m := store.NewMeterMeta(metaInfo, len(storedCpMeta), meterpoint, kv.dir)
+			if m == nil {
 				return nil, nil, fmt.Errorf("'Energy direction' missing or unknown for metering point %s: %q", meterpoint, kv.dir)
 			}
+			m.PeriodStart, m.PeriodEnd = kv.begin, kv.end
+			storedCpMeta[meterpoint] = m
 		}
 		storedMeta := storedCpMeta[kv.key]
 		nStoredPeriodEnd, _ := utils.ParseTime(storedMeta.PeriodEnd, 0)
@@ -291,23 +260,8 @@ func buildMatrixMetaStruct(db ebow.IBowStorage, excelHeader excelHeader) (map[in
 			storedMeta.PeriodStart = kv.begin
 		}
 
-		excelCpMeta[i] = &excelCounterPointMeta{CounterPointMeta: storedMeta}
-		switch kv.dir {
-		case model.PRODUCER_DIRECTION:
-			excelCpMeta[i].Idx = kv.value
-			excelCpMeta[i].IdxG2 = kv.vG2
-			excelCpMeta[i].IdxG3 = kv.vG3
-			excelCpMeta[i].IdxG1TF = kv.vG1TF
-			excelCpMeta[i].IdxG2TF = kv.vG2TF
-			excelCpMeta[i].IdxG3TF = kv.vG3TF
-		default:
-			excelCpMeta[i].Idx = kv.value
-			excelCpMeta[i].IdxG2 = kv.vG2
-			excelCpMeta[i].IdxG3 = kv.vG3
-			excelCpMeta[i].IdxG1TF = kv.vG1TF
-			excelCpMeta[i].IdxG2TF = kv.vG2TF
-			excelCpMeta[i].IdxG3TF = kv.vG3TF
-		}
+		excelCpMeta[i] = &excelCounterPointMeta{CounterPointMeta: storedMeta,
+			Idx: kv.value, IdxG2: kv.vG2, IdxG3: kv.vG3, IdxG1TF: kv.vG1TF, IdxG2TF: kv.vG2TF, IdxG3TF: kv.vG3TF}
 	}
 
 	updateCpMeta := []*model.CounterPointMeta{}

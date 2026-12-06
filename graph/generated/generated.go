@@ -211,8 +211,6 @@ var sources = []*ast.Source{
 	{Name: "../schema.graphqls", Input: `# GraphQL energystore
 #
 
-scalar EegEnergy
-
 scalar Upload
 
 type Query {

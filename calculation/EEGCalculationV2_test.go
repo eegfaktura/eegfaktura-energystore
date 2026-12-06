@@ -2,8 +2,8 @@ package calculation
 
 import (
 	"at.ourproject/energystore/excel"
+	"at.ourproject/energystore/internal/testsupport"
 	model "at.ourproject/energystore/model"
-	"at.ourproject/energystore/store/ebow"
 	"at.ourproject/energystore/utils"
 	"context"
 	"encoding/json"
@@ -16,9 +16,7 @@ import (
 
 func TestCalculateBiAnnualParticipantReport(t *testing.T) {
 
-	db, err := ebow.OpenStorageTest("excelsource", "ecid", t.TempDir())
-	require.NoError(t, err)
-	defer db.CloseTestDriver()
+	db := testsupport.TempStore(t, "excelsrc", "ecid")
 
 	excelFile, err := excel.OpenExceFile("../test/zaehlpunkte-beispieldatei.xlsx")
 	require.NoError(t, err)
@@ -87,10 +85,6 @@ func TestCalculateBiAnnualParticipantReport(t *testing.T) {
 		require.Equal(t, 738.993552, participant.Meters[0].Report.Summary.Allocation)
 		require.Equal(t, 328.907478, participant.Meters[0].Report.Summary.Utilization)
 
-		//require.Equal(t, len(participant[0].Report.Intermediate), 31)
-		//require.Equal(t, 19.429, participant[0].Report.Intermediate[0].Consumed)
-		//require.Equal(t, 18.316, participant[0].Report.Intermediate[30].Consumed)
-
 		for _, v := range report.ParticipantReports {
 			fmt.Printf("[%s]", v.ParticipantId)
 			for _, p := range v.Meters {
@@ -124,12 +118,6 @@ func TestCalculateBiAnnualParticipantReport(t *testing.T) {
 		require.Equal(t, 800.494399, participant.Meters[0].Report.Summary.Utilization)
 		require.Equal(t, 6746.79875, utils.RoundToFixed(report.TotalConsumption, 6))
 
-		//require.Equal(t, 27, len(participant[0].Report.Intermediate))
-		//require.Equal(t, 56.1225, participant[0].Report.Intermediate[0].Consumed)
-		//require.Equal(t, 5.652446, participant[0].Report.Intermediate[0].Utilization)
-		//require.Equal(t, 52.3905, participant[0].Report.Intermediate[26].Consumed)
-		//require.Equal(t, 84.927998, participant[0].Report.Intermediate[26].Allocation)
-
 		for _, v := range report.ParticipantReports {
 			fmt.Printf("[%s]", v.ParticipantId)
 			for _, p := range v.Meters {
@@ -161,7 +149,6 @@ func TestCalculateBiAnnualParticipantReport(t *testing.T) {
 
 		participant := report.ParticipantReports[0]
 		assert.Equal(t, len(participant.Meters), 2)
-		//assert.Equal(t, 27, len(participant[0].Report.Intermediate), "Participant01")
 
 		fmt.Println("REPORT PARTICIPANTS")
 		participant = report.ParticipantReports[1]
@@ -169,16 +156,6 @@ func TestCalculateBiAnnualParticipantReport(t *testing.T) {
 		require.Equal(t, 1599.252, participant.Meters[0].Report.Summary.Consumption)
 		require.Equal(t, 1860.957735, participant.Meters[0].Report.Summary.Allocation)
 		require.Equal(t, 941.826526, participant.Meters[0].Report.Summary.Utilization)
-
-		//require.Equal(t, 27, len(participant[0].Report.Intermediate))
-		//require.Equal(t, float64(0), participant[0].Report.Intermediate[0].Consumed)
-		//require.Equal(t, float64(0), participant[0].Report.Intermediate[0].Utilization)
-		//require.Equal(t, float64(0), participant[0].Report.Intermediate[12].Consumed)
-		//require.Equal(t, float64(0), participant[0].Report.Intermediate[12].Utilization)
-		//require.Equal(t, 73.39975, participant[0].Report.Intermediate[13].Consumed)
-		//require.Equal(t, 41.587988, participant[0].Report.Intermediate[13].Utilization)
-		//require.Equal(t, 52.3905, participant[0].Report.Intermediate[26].Consumed)
-		//require.Equal(t, 84.927998, participant[0].Report.Intermediate[26].Allocation)
 
 		for _, v := range report.ParticipantReports {
 			fmt.Printf("[%s]", v.ParticipantId)

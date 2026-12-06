@@ -93,24 +93,16 @@ func moveToProducer(line model.RawSourceLine, sourceIdx, targetIdx int) *model.R
 
 	targetLine.Consumers = append(targetLine.Consumers[:_sourceIdx], targetLine.Consumers[MinOf(_sourceIdx+3, len(targetLine.Consumers)):]...)
 
-	//resetValue(targetLine.Consumers, _sourceIdx)
-	//resetValue(targetLine.Consumers, _sourceIdx+1)
-	//resetValue(targetLine.Consumers, _sourceIdx+2)
-
 	targetLine.QoVProducers = utils.InsertInt(targetLine.QoVProducers, _targetIdx, line.QoVConsumers[_sourceIdx])
 	targetLine.QoVProducers = utils.InsertInt(targetLine.QoVProducers, _targetIdx+1, line.QoVConsumers[_sourceIdx+1])
 
 	targetLine.QoVConsumers = append(targetLine.QoVConsumers[:_sourceIdx], targetLine.QoVConsumers[MinOf(_sourceIdx+3, len(line.QoVConsumers)):]...)
 
-	//resetQoV(targetLine.QoVConsumers, _sourceIdx)
-	//resetQoV(targetLine.QoVConsumers, _sourceIdx+1)
-	//resetQoV(targetLine.QoVConsumers, _sourceIdx+2)
-
 	return &targetLine
 }
 
 func getMetaOf(db *ebow.BowStorage, meter string) (*model.CounterPointMeta, error) {
-	m, err := db.GetMeta("cpmeta/0")
+	m, err := db.GetMeta(model.MetaRecordId)
 	if err != nil {
 		return nil, err
 	}
@@ -136,33 +128,8 @@ func getTargetMeta(db *ebow.BowStorage, meterpoint string, source *model.Counter
 		return nil, err
 	}
 
-	var targetMeta *model.CounterPointMeta
-	switch direction {
-	case model.CONSUMER_DIRECTION:
-		info.ConsumerCount += 1
-		info.MaxConsumerIdx += 1
-		targetMeta = &model.CounterPointMeta{
-			ID:          fmt.Sprintf("%.3d", len(metaMap)+1),
-			SourceIdx:   info.MaxConsumerIdx,
-			Name:        meterpoint,
-			Dir:         model.CONSUMER_DIRECTION,
-			Count:       source.Count,
-			PeriodStart: source.PeriodStart,
-			PeriodEnd:   source.PeriodEnd,
-		}
-	case model.PRODUCER_DIRECTION:
-		info.ProducerCount += 1
-		info.MaxProducerIdx += 1
-		targetMeta = &model.CounterPointMeta{
-			ID:          fmt.Sprintf("%.3d", len(metaMap)+1),
-			SourceIdx:   info.MaxProducerIdx,
-			Name:        meterpoint,
-			Dir:         model.PRODUCER_DIRECTION,
-			Count:       source.Count,
-			PeriodStart: source.PeriodStart,
-			PeriodEnd:   source.PeriodEnd,
-		}
-	}
+	targetMeta := store.NewMeterMeta(info, len(metaMap)+1, meterpoint, direction)
+	targetMeta.Count, targetMeta.PeriodStart, targetMeta.PeriodEnd = source.Count, source.PeriodStart, source.PeriodEnd
 	return targetMeta, nil
 }
 
@@ -182,29 +149,14 @@ func determineTimeRangeOfMeter(meta *model.CounterPointMeta) (string, string, er
 	return beginPeriod, endPeriod, nil
 }
 
-func resetQoV(arr []int, idx int) {
-	if len(arr) <= idx {
-		return
-	}
-	arr[idx] = 0
-}
-
-func resetValue(arr []float64, idx int) {
-	if len(arr) <= idx {
-		return
-	}
-	arr[idx] = 0
-}
-
 func updateMeta(db *ebow.BowStorage, meter string, targetMeta *model.CounterPointMeta) error {
-	m, err := db.GetMeta("cpmeta/0")
+	m, err := db.GetMeta(model.MetaRecordId)
 	if err != nil {
 		return err
 	}
 
 	for _, cm := range m.CounterPoints {
 		if cm.Name == meter {
-			//cm.Name = fmt.Sprintf("Dummy_%s", meter)
 			cm.Dir = targetMeta.Dir
 			cm.Count = targetMeta.Count
 			cm.PeriodStart = targetMeta.PeriodStart
@@ -214,6 +166,5 @@ func updateMeta(db *ebow.BowStorage, meter string, targetMeta *model.CounterPoin
 		}
 	}
 	_ = reorganizeMeta(m)
-	//m.CounterPoints = append(m.CounterPoints, targetMeta)
 	return db.SetMeta(m)
 }
