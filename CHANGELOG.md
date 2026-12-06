@@ -8,6 +8,11 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.14.0] – 2026-12-06
+
+### Security
+- **OpenTelemetry 1.47.0** (`go.opentelemetry.io/otel`, `/metric`, `/trace`; Dependabot #41, GHSA-q7gw-24fr-5p69, published 2026-10-02): attribute values were not shortened to `AttributeValueLengthLimit` in every path.
+
 ### Added
 
 - **Energy export: optional `summaryOnly`** (platform#303). `POST /eeg/{ecid}/excel/report/download` with
