@@ -9,6 +9,10 @@ this changelog highlights the changes relevant for overview and operations.
 ## [Unreleased]
 
 ### Changed
+- **CI: the security scan restores the sbt cache** (shared `security-scan.yml`, synced from eegfaktura-testbench). Its
+  "Build dependencies" job started sbt without a cache and fetched sbt and the build's plugins from Maven Central on every
+  run (HTTP 429 in eda-xp on 2026-12-06); it now restores the repository's sbt cache, read only. The m2 cache key also
+  follows `project/build.properties` and `project/*.scala` (W-261028-mm7). Without `build.sbt` nothing changes.
 - **CI: the Go cache holds what the full test suite needs.** setup-go's cache was saved by the job that finished
   first, the unit job, so the full suite rebuilt every package with the race detector on each run, and the first run of every pull request started without a test build.
   Now only the full suite saves the cache and the unit job only restores it; the new workflow `go-cache.yml` builds the
