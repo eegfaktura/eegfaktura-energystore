@@ -37,20 +37,20 @@ type ExportParticipantEnergy struct {
 }
 
 type ParticipantCp struct {
-	MeteringPoint string               `json:"meteringPoint"`
-	Direction     model.MeterDirection `json:"direction"`
-	ActiveSince   int64                `json:"activeSince"`
-	InactiveSince int64                `json:"inactiveSince"`
-	// Gaps: days inside the active period without supply, treated like inactive (platform#310); optional.
-	Gaps   []model.DateGap         `json:"gaps,omitempty"`
-	Name   string                  `json:"name"`
-	Report model.EnergyDescription `json:"report"`
-	QoV    bool                    `json:"qov"`
-	QoVSum [3]bool                 `json:"qoVSum,omitempty"`
+	MeteringPoint string                  `json:"meteringPoint"`
+	Direction     model.MeterDirection    `json:"direction"`
+	ActiveSince   int64                   `json:"activeSince"`
+	InactiveSince int64                   `json:"inactiveSince"`
+	Name          string                  `json:"name"`
+	Report        model.EnergyDescription `json:"report"`
+	QoV           bool                    `json:"qov"`
+	QoVSum        [3]bool                 `json:"qoVSum,omitempty"`
 	// Je Qualitaetsstufe (0=L0, 1=L2, 2=L3): Anzahl betroffener Viertelstunden
 	// und die Tage, an denen sie auftraten (chronologisch, ohne Dubletten).
 	QoVCount [3]int      `json:"qoVCount,omitempty"`
 	QoVDays  [3][]string `json:"qoVDays,omitempty"`
+	// Gaps: days inside the active period without supply, treated like inactive (platform#310); optional.
+	Gaps []model.DateGap `json:"gaps,omitempty"`
 }
 
 type SummaryMeterResult struct {

@@ -12,8 +12,8 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-// gapDays is June 2 and 3 of the test period; June 4 has data again.
-func gapExport(t *testing.T, gaps []model.DateGap) ([][]string, excel.ParticipantCp, *excelize.File) {
+// gapExport exports June 1-4 with data on June 1 and 4 only, so June 2 and 3 are the days a gap can cover.
+func gapExport(t *testing.T, gaps []model.DateGap) ([][]string, excel.ParticipantCp) {
 	t.Helper()
 	community(t)
 	// data on June 1 and June 4 only: June 2 and 3 are L0 (no value delivered)
@@ -28,12 +28,12 @@ func gapExport(t *testing.T, gaps []model.DateGap) ([][]string, excel.Participan
 	require.NoError(t, err)
 	rows, err := f.GetRows("Energiedaten")
 	require.NoError(t, err)
-	return rows[10:], cps.Cps[0], f
+	return rows[10:], cps.Cps[0]
 }
 
 // S13 (platform#310) — without gaps the two undelivered days are L0 (baseline of the next tests).
 func TestS13_NoGapsKeepsL0(t *testing.T) {
-	rows, cp, _ := gapExport(t, nil)
+	rows, cp := gapExport(t, nil)
 	require.Len(t, rows, 4*96)
 	assert.Equal(t, 2*96, cp.QoVCount[0])
 	assert.False(t, cp.QoV)
@@ -42,7 +42,7 @@ func TestS13_NoGapsKeepsL0(t *testing.T) {
 // S13 — a gap over the two days: no L0 there, DataOk, empty cells, the values outside stay.
 func TestS13_GapDaysAreLikeInactive(t *testing.T) {
 	gaps := []model.DateGap{{From: june1.AddDate(0, 0, 1).UnixMilli(), To: june1.AddDate(0, 0, 2).UnixMilli()}}
-	rows, cp, _ := gapExport(t, gaps)
+	rows, cp := gapExport(t, gaps)
 	require.Len(t, rows, 4*96)
 	assert.Equal(t, 0, cp.QoVCount[0])
 	assert.True(t, cp.QoV, "DataOk")
@@ -52,18 +52,18 @@ func TestS13_GapDaysAreLikeInactive(t *testing.T) {
 		}
 	}
 	for _, i := range []int{0, 95, 3 * 96, 4*96 - 1} {
-		testsupportDelta(t, cons(i%96), num(t, rows[i][1]))
+		assert.InDelta(t, cons(i%96), num(t, rows[i][1]), 1e-6)
 	}
-	testsupportDelta(t, sum(values(cons, 96))*2, cp.Report.Consumed)
+	assert.InDelta(t, sum(values(cons, 96))*2, cp.Report.Consumed, 1e-6)
 }
 
 // S13 — the boundary days are inclusive: a gap of only the first day / only the last day.
 func TestS13_GapBoundariesInclusive(t *testing.T) {
 	first := []model.DateGap{{From: june1.AddDate(0, 0, 1).UnixMilli(), To: june1.AddDate(0, 0, 1).UnixMilli()}}
-	_, cp, _ := gapExport(t, first)
+	_, cp := gapExport(t, first)
 	assert.Equal(t, 96, cp.QoVCount[0], "only June 3 is left")
 	last := []model.DateGap{{From: june1.AddDate(0, 0, 2).UnixMilli(), To: june1.AddDate(0, 0, 2).UnixMilli()}}
-	_, cp, _ = gapExport(t, last)
+	_, cp = gapExport(t, last)
 	assert.Equal(t, 96, cp.QoVCount[0], "only June 2 is left")
 }
 
@@ -95,9 +95,4 @@ func cell(row []string, c int) string {
 		return row[c]
 	}
 	return ""
-}
-
-func testsupportDelta(t *testing.T, want, got float64) {
-	t.Helper()
-	assert.InDelta(t, want, got, 1e-6)
 }
