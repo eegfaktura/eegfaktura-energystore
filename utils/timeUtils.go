@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"at.ourproject/energystore/model"
 	"fmt"
 	"time"
 )
@@ -126,6 +127,21 @@ func PeriodToStartEndTime(year, segment int, periodCode string) (time.Time, time
 		}
 	}
 	return time.Now(), time.Now(), fmt.Errorf("Wrong Time-Period (year: %d, segment: %d, type: %s)", year, segment, periodCode)
+}
+
+// IsLineDateInGap reports whether lineDate lies on a day of one of the gaps (To is the last day, inclusive).
+func IsLineDateInGap(lineDate time.Time, gaps []model.DateGap) bool {
+	for _, g := range gaps {
+		if !lineDate.Before(time.UnixMilli(g.From)) && !lineDate.After(time.UnixMilli(g.To+86340000)) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsLineDateInactive is IsLineDateOutOfRange, and also true inside one of the gaps.
+func IsLineDateInactive(lineDate time.Time, rangeTime [2]int64, gaps []model.DateGap) bool {
+	return IsLineDateOutOfRange(lineDate, rangeTime) || IsLineDateInGap(lineDate, gaps)
 }
 
 func IsLineDateOutOfRange(lineDate time.Time, rangeTime [2]int64) bool {

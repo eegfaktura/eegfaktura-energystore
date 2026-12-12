@@ -32,6 +32,7 @@ type bcEntry struct {
 	sourceIdx int
 	consumer  bool
 	from, to  time.Time // active window: activation day 00:00 to the end of the inactive day
+	gaps      []model.DateGap
 }
 
 func NewBillingCheck(req *model.BillingCheckRequest) *BillingCheck {
@@ -100,6 +101,7 @@ func (bc *BillingCheck) HandleStart(ctx *EngineContext) error {
 			consumer:  cp.Direction == model.CONSUMER_DIRECTION,
 			from:      time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.Local),
 			to:        to,
+			gaps:      cp.Gaps,
 		})
 	}
 	return nil
@@ -132,7 +134,7 @@ func (bc *BillingCheck) HandleLine(ctx *EngineContext, line *model.RawSourceLine
 
 	day := dayIndex(bc.periodStart, ts)
 	for _, e := range bc.entries {
-		if ts.Before(e.from) || ts.After(e.to) {
+		if ts.Before(e.from) || ts.After(e.to) || utils.IsLineDateInGap(ts, e.gaps) {
 			continue
 		}
 		var hasValue, hasL3 bool
@@ -190,6 +192,9 @@ func (bc *BillingCheck) countMissing() {
 		m := &bc.Result.Meters[i]
 		present := bc.present[i]
 		for d := from; d <= to; d++ {
+			if utils.IsLineDateInGap(bc.periodStart.AddDate(0, 0, d), cp.Gaps) {
+				continue
+			}
 			expected, got := expectedPerDay[d], 0
 			if present != nil {
 				got = int(present[d])

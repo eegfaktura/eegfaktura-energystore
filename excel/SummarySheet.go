@@ -52,7 +52,7 @@ func (ss *SummarySheet) handleLine(ctx *RunnerContext, line *model.RawSourceLine
 func (ss *SummarySheet) handleParticipantReport(ctx *RunnerContext, participant *ParticipantCp,
 	consumerMatrix, producerMatrix *model.Matrix, lineDate time.Time, QoVConsumers, QoVProducers []int) error {
 
-	if utils.IsLineDateOutOfRange(lineDate, [2]int64{participant.ActiveSince, participant.InactiveSince}) {
+	if utils.IsLineDateInactive(lineDate, [2]int64{participant.ActiveSince, participant.InactiveSince}, participant.Gaps) {
 		return nil
 	}
 

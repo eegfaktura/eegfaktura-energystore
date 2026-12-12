@@ -27,6 +27,15 @@ type BillingCheckCp struct {
 	Direction     MeterDirection `json:"direction"`
 	ActiveSince   int64          `json:"activeSince"`
 	InactiveSince int64          `json:"inactiveSince"`
+	// Gaps are days inside the active window that count like days outside it (platform#310); optional.
+	Gaps []DateGap `json:"gaps,omitempty"`
+}
+
+// DateGap is a run of days, From the local start of the first day and To the start of the LAST day
+// (inclusive), both epoch ms like activeSince/inactiveSince.
+type DateGap struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
 }
 
 // BillingCheckMeter is the result for one requested entry, in request order. A metering point

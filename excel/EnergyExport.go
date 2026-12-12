@@ -37,14 +37,16 @@ type ExportParticipantEnergy struct {
 }
 
 type ParticipantCp struct {
-	MeteringPoint string                  `json:"meteringPoint"`
-	Direction     model.MeterDirection    `json:"direction"`
-	ActiveSince   int64                   `json:"activeSince"`
-	InactiveSince int64                   `json:"inactiveSince"`
-	Name          string                  `json:"name"`
-	Report        model.EnergyDescription `json:"report"`
-	QoV           bool                    `json:"qov"`
-	QoVSum        [3]bool                 `json:"qoVSum,omitempty"`
+	MeteringPoint string               `json:"meteringPoint"`
+	Direction     model.MeterDirection `json:"direction"`
+	ActiveSince   int64                `json:"activeSince"`
+	InactiveSince int64                `json:"inactiveSince"`
+	// Gaps: days inside the active period without supply, treated like inactive (platform#310); optional.
+	Gaps   []model.DateGap         `json:"gaps,omitempty"`
+	Name   string                  `json:"name"`
+	Report model.EnergyDescription `json:"report"`
+	QoV    bool                    `json:"qov"`
+	QoVSum [3]bool                 `json:"qoVSum,omitempty"`
 	// Je Qualitaetsstufe (0=L0, 1=L2, 2=L3): Anzahl betroffener Viertelstunden
 	// und die Tage, an denen sie auftraten (chronologisch, ohne Dubletten).
 	QoVCount [3]int      `json:"qoVCount,omitempty"`
@@ -327,7 +329,7 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 
 	participantCells := func(p *ParticipantCp, m *model.CounterPointMeta) []interface{} {
 		if p.Direction == model.CONSUMER_DIRECTION {
-			if utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
+			if utils.IsLineDateInactive(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}, p.Gaps) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},
@@ -340,7 +342,7 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 				setCellValue1(m.SourceIdx, 2, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+2)),
 			}
 		} else {
-			if utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
+			if utils.IsLineDateInactive(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}, p.Gaps) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},
