@@ -13,7 +13,10 @@ this changelog highlights the changes relevant for overview and operations.
   Each metering point entry may list `gaps: [{from, to}]` (epoch ms of the local start of day, `to` = last gap day, inclusive,
   like `activeSince`/`inactiveSince`). A quarter hour inside a gap counts like one outside the active period: no sums, no
   L0/L2/L3 counts, DataOk unaffected, empty cells in the energy sheet, no missing-value or L3 finding in the check.
-  Older callers send none: unchanged.
+  Days are compared as local calendar days, so a gap ending on a clock change day (25 or 23 hours) is covered whole.
+  The pre-billing check no longer counts gap days as missing, so web's Smart re-request does not ask the grid operator for
+  them again. A request with a gap whose `from` is after its `to`, or with more than 100 gaps for one metering point, is
+  answered with 400 and a JSON error (report and check). Older callers send none: unchanged.
 
 ### Changed
 - **CI: the security scan restores the sbt cache** (shared `security-scan.yml`, synced from eegfaktura-testbench). Its
