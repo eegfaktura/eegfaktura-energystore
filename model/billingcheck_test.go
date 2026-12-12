@@ -29,3 +29,15 @@ func TestBillingCheckRequestValidate(t *testing.T) {
 		assert.Error(t, req.Validate(), name)
 	}
 }
+
+func TestBillingCheckRequestValidateGaps(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local).UnixMilli()
+	req := func(gaps ...DateGap) *BillingCheckRequest {
+		return &BillingCheckRequest{Start: start, End: start, Cps: []BillingCheckCp{{MeteringPoint: "AT003", Direction: CONSUMER_DIRECTION, Gaps: gaps}}}
+	}
+	assert.NoError(t, req().Validate(), "no gaps")
+	assert.NoError(t, req(DateGap{From: 5, To: 5}).Validate(), "one day")
+	assert.NoError(t, req(make([]DateGap, maxGapsPerCp)...).Validate(), "the limit itself")
+	assert.Error(t, req(DateGap{From: 6, To: 5}).Validate(), "from after to")
+	assert.Error(t, req(make([]DateGap, maxGapsPerCp+1)...).Validate(), "too many gaps")
+}

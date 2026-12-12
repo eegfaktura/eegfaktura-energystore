@@ -8,6 +8,7 @@ import (
 const (
 	billingCheckMaxPeriod = 367 * 24 * time.Hour // a billing period is at most one year
 	billingCheckMaxCps    = 10000
+	maxGapsPerCp          = 100
 )
 
 // billingCheckMaxEnd keeps the period inside the dates the stores can represent.
@@ -94,6 +95,23 @@ func (req *BillingCheckRequest) Validate() error {
 		}
 		if cp.Direction != CONSUMER_DIRECTION && cp.Direction != PRODUCER_DIRECTION {
 			return errors.New("invalid direction")
+		}
+		if err := ValidateGaps(cp.Gaps); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ValidateGaps rejects the gaps of one metering point of a report or check request: more than
+// maxGapsPerCp, or one running backwards (From after To).
+func ValidateGaps(gaps []DateGap) error {
+	if len(gaps) > maxGapsPerCp {
+		return errors.New("too many gaps")
+	}
+	for _, g := range gaps {
+		if g.From > g.To {
+			return errors.New("invalid gap: from after to")
 		}
 	}
 	return nil
