@@ -129,14 +129,25 @@ func PeriodToStartEndTime(year, segment int, periodCode string) (time.Time, time
 	return time.Now(), time.Now(), fmt.Errorf("Wrong Time-Period (year: %d, segment: %d, type: %s)", year, segment, periodCode)
 }
 
-// IsLineDateInGap reports whether lineDate lies on a day of one of the gaps (To is the last day, inclusive).
+// IsLineDateInGap reports whether lineDate lies on a local calendar day of one of the gaps (From and To
+// are both days, To inclusive). Days are compared, not instants: a day of 23 or 25 hours is whole.
 func IsLineDateInGap(lineDate time.Time, gaps []model.DateGap) bool {
+	if len(gaps) == 0 {
+		return false
+	}
+	day := localDayNumber(lineDate)
 	for _, g := range gaps {
-		if !lineDate.Before(time.UnixMilli(g.From)) && !lineDate.After(time.UnixMilli(g.To+86340000)) {
+		if day >= localDayNumber(time.UnixMilli(g.From)) && day <= localDayNumber(time.UnixMilli(g.To)) {
 			return true
 		}
 	}
 	return false
+}
+
+// localDayNumber is the calendar day of t in time.Local as yyyymmdd.
+func localDayNumber(t time.Time) int {
+	y, m, d := t.In(time.Local).Date()
+	return y*10000 + int(m)*100 + d
 }
 
 // IsLineDateInactive is IsLineDateOutOfRange, and also true inside one of the gaps.
