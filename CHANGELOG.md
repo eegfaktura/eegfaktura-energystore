@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.16.0] – 2026-12-13
+
 ### Changed
 - **Supply gaps, report summary (platform#310):** in a gap a missing value (L0) no longer counts as L0 and no longer
   sets "Daten OK" to false, even when another value of the same quarter hour is present; the present value counts as
