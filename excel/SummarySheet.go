@@ -43,16 +43,17 @@ func (ss *SummarySheet) handleLine(ctx *RunnerContext, line *model.RawSourceLine
 	consumerMatrix, producerMatrix := utils.ConvertLineToMatrix(line)
 
 	for _, p := range ctx.cps {
-		_ = ss.handleParticipantReport(ctx, p, consumerMatrix, producerMatrix, lineDate, line.QoVConsumers, line.QoVProducers)
+		_ = ss.handleParticipantReport(ctx, p, consumerMatrix, producerMatrix, lineDate, line)
 	}
 
 	return nil
 }
 
 func (ss *SummarySheet) handleParticipantReport(ctx *RunnerContext, participant *ParticipantCp,
-	consumerMatrix, producerMatrix *model.Matrix, lineDate time.Time, QoVConsumers, QoVProducers []int) error {
+	consumerMatrix, producerMatrix *model.Matrix, lineDate time.Time, line *model.RawSourceLine) error {
+	QoVConsumers, QoVProducers := line.QoVConsumers, line.QoVProducers
 
-	if utils.IsLineDateInactive(lineDate, [2]int64{participant.ActiveSince, participant.InactiveSince}, participant.Gaps) {
+	if utils.IsLineDateOutOfRange(lineDate, [2]int64{participant.ActiveSince, participant.InactiveSince}) {
 		return nil
 	}
 
@@ -60,6 +61,25 @@ func (ss *SummarySheet) handleParticipantReport(ctx *RunnerContext, participant 
 	// check metering point in metaMap as well
 	if !ok {
 		return nil
+	}
+
+	// A gap without a value counts like outside the active period; a value in a gap is never hidden: it
+	// counts like any active quarter hour and its day is noted for the metering point cell (platform#310).
+	var hasValue bool
+	if participant.Direction == model.CONSUMER_DIRECTION {
+		hasValue, _ = utils.SlotQuality(line.Consumers, QoVConsumers, meta.SourceIdx, 3)
+	} else {
+		hasValue, _ = utils.SlotQuality(line.Producers, QoVProducers, meta.SourceIdx, 2)
+	}
+	inactive, gapValue := utils.GapSlot(lineDate, participant.Gaps, hasValue)
+	if inactive {
+		return nil
+	}
+	if gapValue {
+		day := lineDate.Format("02.01.2006")
+		if n := len(participant.GapValueDays); n == 0 || participant.GapValueDays[n-1] != day {
+			participant.GapValueDays = append(participant.GapValueDays, day)
+		}
 	}
 
 	var qovs []int
@@ -166,6 +186,7 @@ func (ss *SummarySheet) closeSheet(ctx *RunnerContext) error {
 		return id
 	}
 	markL0, markL2, markL3 := markStyle(qovColorL0), markStyle(qovColorL2), markStyle(qovColorL3)
+	markGap := markStyle(gapValueColor)
 
 	sw, err := f.NewStreamWriter(ss.name)
 	if err != nil {
@@ -245,8 +266,11 @@ func (ss *SummarySheet) closeSheet(ctx *RunnerContext) error {
 
 	// Die Tage je Stufe haengen als Kommentar an der Zahl.
 	notes := []excelize.Comment{}
+	var addRuns func(row, col int, runs []excelize.RichTextRun)
 	addNote := func(row, col int, level string, count int, days []string) {
-		runs := qovDayNote(level, count, days)
+		addRuns(row, col, qovDayNote(level, count, days))
+	}
+	addRuns = func(row, col int, runs []excelize.RichTextRun) {
 		if runs == nil {
 			return
 		}
@@ -263,7 +287,7 @@ func (ss *SummarySheet) closeSheet(ctx *RunnerContext) error {
 	for _, c := range counterpoints.Consumer {
 		line = line + 1
 		err = sw.SetRow(fmt.Sprintf("A%d", line),
-			[]interface{}{excelize.Cell{Value: c.MeteringPoint},
+			[]interface{}{meteringPointCell(c, markGap),
 				excelize.Cell{Value: c.Name},
 				excelize.Cell{Value: c.BeginDate},
 				excelize.Cell{Value: c.EndDate},
@@ -279,6 +303,7 @@ func (ss *SummarySheet) closeSheet(ctx *RunnerContext) error {
 		addNote(line, 7, "L0 (kein Messwert)", c.CountL0, c.Days[0])
 		addNote(line, 8, "L2 (Ersatzwert)", c.CountL2, c.Days[1])
 		addNote(line, 9, "L3 (fehlerhaft)", c.CountL3, c.Days[2])
+		addRuns(line, 1, gapValueNote(c.GapValueDays))
 	}
 
 	line = line + 3
@@ -300,7 +325,7 @@ func (ss *SummarySheet) closeSheet(ctx *RunnerContext) error {
 	for _, c := range counterpoints.Producer {
 		line = line + 1
 		err = sw.SetRow(fmt.Sprintf("A%d", line),
-			[]interface{}{excelize.Cell{Value: c.MeteringPoint},
+			[]interface{}{meteringPointCell(c, markGap),
 				excelize.Cell{Value: c.Name},
 				excelize.Cell{Value: c.BeginDate},
 				excelize.Cell{Value: c.EndDate},
@@ -316,6 +341,7 @@ func (ss *SummarySheet) closeSheet(ctx *RunnerContext) error {
 		addNote(line, 7, "L0 (kein Messwert)", c.CountL0, c.Days[0])
 		addNote(line, 8, "L2 (Ersatzwert)", c.CountL2, c.Days[1])
 		addNote(line, 9, "L3 (fehlerhaft)", c.CountL3, c.Days[2])
+		addRuns(line, 1, gapValueNote(c.GapValueDays))
 	}
 	// Kommentare VOR dem Flush setzen: erst dabei schreibt der StreamWriter das
 	// Blatt endgueltig, samt der Verknuepfung <legacyDrawing> auf die Kommentare.
@@ -349,6 +375,55 @@ func qovDayNote(level string, count int, days []string) []excelize.RichTextRun {
 		{Text: head, Font: &excelize.Font{Bold: true, Size: 9, Family: "Calibri"}},
 		{Text: strings.Join(days, ", "), Font: &excelize.Font{Size: 9, Family: "Calibri"}},
 	}
+}
+
+// meteringPointCell ist die Zelle mit der Zaehlpunkt-ID; orange, wenn der Zaehlpunkt Werte in einer
+// Versorgungsluecke hat (platform#310), die Tage stehen in der Notiz.
+func meteringPointCell(c SummaryMeterResult, markGap int) excelize.Cell {
+	if len(c.GapValueDays) == 0 {
+		return excelize.Cell{Value: c.MeteringPoint}
+	}
+	return excelize.Cell{Value: c.MeteringPoint, StyleID: markGap}
+}
+
+// gapValueNote nennt die Tage (dd.mm.yyyy, chronologisch) mit Werten in einer Versorgungsluecke, zu
+// Bereichen zusammengefasst.
+func gapValueNote(days []string) []excelize.RichTextRun {
+	if len(days) == 0 {
+		return nil
+	}
+	return []excelize.RichTextRun{
+		{Text: "Werte in Versorgungslücke: " + dayRanges(days) + " – klären",
+			Font: &excelize.Font{Size: 9, Family: "Calibri"}},
+	}
+}
+
+// dayRanges fasst aufeinanderfolgende Tage (dd.mm.yyyy) zu Bereichen zusammen: "12.10.–31.10.2026,
+// 03.11.2026"; ueber einen Jahreswechsel mit Jahr an beiden Enden.
+func dayRanges(days []string) string {
+	const layout = "02.01.2006"
+	parts := []string{}
+	for i := 0; i < len(days); {
+		j := i
+		for j+1 < len(days) {
+			cur, err1 := time.ParseInLocation(layout, days[j], time.Local)
+			next, err2 := time.ParseInLocation(layout, days[j+1], time.Local)
+			if err1 != nil || err2 != nil || cur.AddDate(0, 0, 1).Format(layout) != next.Format(layout) {
+				break
+			}
+			j++
+		}
+		switch {
+		case j == i:
+			parts = append(parts, days[i])
+		case days[i][6:] == days[j][6:]:
+			parts = append(parts, days[i][:6]+"–"+days[j])
+		default:
+			parts = append(parts, days[i]+"–"+days[j])
+		}
+		i = j + 1
+	}
+	return strings.Join(parts, ", ")
 }
 
 // noteBox schaetzt die Kastengroesse aus dem Text. Ohne eigene Angabe nimmt
@@ -409,6 +484,7 @@ func (ss *SummarySheet) summaryMeteringPoints(ctx *RunnerContext) (*SummaryResul
 				CountL2:  cp.QoVCount[1],
 				CountL3:  cp.QoVCount[2],
 				Days:     cp.QoVDays,
+				GapValueDays: cp.GapValueDays,
 				Total:    cp.Report.Consumed,  //returnFloatValue(ss.report.Consumed, m.SourceIdx),
 				Coverage: cp.Report.Shared,    //returnFloatValue(ss.report.Shared, m.SourceIdx),
 				Share:    cp.Report.Allocated, //returnFloatValue(ss.report.Allocated, m.SourceIdx),
@@ -430,6 +506,7 @@ func (ss *SummarySheet) summaryMeteringPoints(ctx *RunnerContext) (*SummaryResul
 				CountL2:  cp.QoVCount[1],
 				CountL3:  cp.QoVCount[2],
 				Days:     cp.QoVDays,
+				GapValueDays: cp.GapValueDays,
 				Total:    cp.Report.Produced,                         //returnFloatValue(ss.report.Produced, m.SourceIdx),
 				Coverage: cp.Report.Produced - cp.Report.Distributed, //returnFloatValue(ss.report.Produced, m.SourceIdx) - returnFloatValue(ss.report.Distributed, m.SourceIdx),
 				Share:    cp.Report.Distributed,                      //returnFloatValue(ss.report.Distributed, m.SourceIdx),

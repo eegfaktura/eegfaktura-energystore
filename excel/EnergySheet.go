@@ -14,6 +14,9 @@ const (
 	qovColorL0 = "BFBFBF" // kein Messwert
 	qovColorL2 = "FFFF00" // Ersatzwert
 	qovColorL3 = "FF5429" // fehlerhaft
+	// Wert in einer Versorgungsluecke (platform#310): klaeren, ob die Luecke stimmt. Vorrang vor den
+	// Qualitaetsfarben; gemeinsam von "Energiedaten" und "Summary" benutzt.
+	gapValueColor = "F79646"
 )
 
 type EnergySheet struct {

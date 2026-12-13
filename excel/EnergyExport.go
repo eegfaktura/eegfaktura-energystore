@@ -51,6 +51,9 @@ type ParticipantCp struct {
 	QoVDays  [3][]string `json:"qoVDays,omitempty"`
 	// Gaps: days inside the active period without supply, treated like inactive (platform#310); optional.
 	Gaps []model.DateGap `json:"gaps,omitempty"`
+	// GapValueDays: days (dd.mm.yyyy, chronological, no duplicates) inside a gap on which the metering point
+	// has a value; filled by the summary sheet while it counts them (platform#310).
+	GapValueDays []string `json:"-"`
 }
 
 type SummaryMeterResult struct {
@@ -67,6 +70,7 @@ type SummaryMeterResult struct {
 	CountL2       int
 	CountL3       int
 	Days          [3][]string
+	GapValueDays  []string
 	Total         float64
 	Coverage      float64
 	Share         float64
