@@ -9,6 +9,9 @@ this changelog highlights the changes relevant for overview and operations.
 ## [Unreleased]
 
 ### Changed
+- **Supply gaps, report summary (platform#310):** in a gap a missing value (L0) no longer counts as L0 and no longer
+  sets "Daten OK" to false, even when another value of the same quarter hour is present; the present value counts as
+  before (sums, quality) and stays marked. Outside gaps nothing changes; the check before billing is unchanged.
 - **Supply gaps (platform#310), review follow-up:** the gaps of a metering point are converted to day numbers once per
   request instead of for every quarter hour of the report and the check; the report request and the pre-billing check
   answer 400 ("too many gaps in the request") above 10,000 gaps in total (the limit of 100 per entry stays). No change

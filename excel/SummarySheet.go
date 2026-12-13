@@ -100,6 +100,17 @@ func (ss *SummarySheet) handleParticipantReport(ctx *RunnerContext, participant 
 	if qovs == nil {
 		return nil
 	}
+	if gapValue {
+		// In a gap a missing value (L0) is no L0, even if another value of the quarter hour is there; the
+		// present values count with their quality (platform#310, finding 9).
+		present := make([]int, 0, len(qovs))
+		for _, q := range qovs {
+			if q != 0 {
+				present = append(present, q)
+			}
+		}
+		qovs = present
+	}
 
 	allOk := true
 	for _, q := range qovs {

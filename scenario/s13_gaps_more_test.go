@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"at.ourproject/energystore/excel"
+	"at.ourproject/energystore/internal/testsupport"
 	"at.ourproject/energystore/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -63,4 +64,27 @@ func TestS13_ProducerValuesInGap(t *testing.T) {
 	assert.Equal(t, 0, cp.QoVCount[0], "the empty gap day is no L0")
 	assert.True(t, cp.QoV, "DataOk")
 	assert.InDelta(t, sum(values(prod, 96))*3, cp.Report.Produced, 1e-6, "the values in the gap are summed")
+}
+
+// S13 — a quarter hour in a gap with one value and the others missing: the value counts and is flagged, the
+// missing ones are no L0 and "Daten OK" stays true (finding 9, option b).
+func TestS13_PartialQuarterHourInGapIsNoL0(t *testing.T) {
+	community(t)
+	d2 := june1.AddDate(0, 0, 1)
+	partial := testsupport.CrMsg(ecId, consumer).Direction(model.CONSUMER_DIRECTION).Energy(d2, "L1",
+		map[model.MeterCodeValue][]float64{model.CODE_CON: values(cons, 96)}).Message()
+	importMQTT(t, consumerMsg(june1, 96, "L1"), partial)
+	end := june1.AddDate(0, 0, 1)
+	cps := &excel.ExportParticipantEnergy{Start: june1.UnixMilli(), End: end.UnixMilli(), CommunityId: ecId,
+		Cps: []excel.ParticipantCp{{MeteringPoint: consumer, Direction: model.CONSUMER_DIRECTION,
+			ActiveSince: june1.UnixMilli(), InactiveSince: june1.AddDate(1, 0, 0).UnixMilli(),
+			Gaps: []model.DateGap{dayGap(d2, d2)}}}}
+	_, err := excel.ExportEnergyToExcel(context.Background(), tenant, ecId, june1, end, cps)
+	require.NoError(t, err)
+
+	cp := cps.Cps[0]
+	assert.Equal(t, []string{"02.06.2026"}, cp.GapValueDays, "the value in the gap is flagged")
+	assert.Equal(t, 0, cp.QoVCount[0], "the missing shares are no L0 in the gap")
+	assert.True(t, cp.QoV, "Daten OK")
+	assert.InDelta(t, sum(values(cons, 96))*2, cp.Report.Consumed, 1e-6, "the present value counts")
 }
