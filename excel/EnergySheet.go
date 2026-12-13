@@ -14,6 +14,10 @@ const (
 	qovColorL0 = "BFBFBF" // kein Messwert
 	qovColorL2 = "FFFF00" // Ersatzwert
 	qovColorL3 = "FF5429" // fehlerhaft
+	// Wert in einer Versorgungsluecke (platform#310): wie L3 ein Zustand, der bereinigt werden muss
+	// (Entscheidung 13.12.), daher dieselbe Farbe. Vorrang vor den Qualitaetsfarben; gemeinsam von
+	// "Energiedaten" und "Summary" benutzt.
+	gapValueColor = qovColorL3
 )
 
 type EnergySheet struct {
@@ -60,7 +64,14 @@ func (es *EnergySheet) initSheet(ctx *RunnerContext) error {
 		return err
 	}
 
-	es.stylesQoV = []int{styleIdNumFmt, styleIdL2, styleIdL3, styleIdL0}
+	styleIdGap, err := f.NewStyle(&excelize.Style{
+		Fill: excelize.Fill{Type: "pattern", Color: []string{gapValueColor}, Pattern: 1},
+	})
+	if err != nil {
+		return err
+	}
+
+	es.stylesQoV = []int{styleIdNumFmt, styleIdL2, styleIdL3, styleIdL0, styleIdGap}
 
 	es.writer, err = f.NewStreamWriter(es.name)
 	if err != nil {

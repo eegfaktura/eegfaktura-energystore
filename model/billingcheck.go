@@ -8,6 +8,7 @@ import (
 const (
 	billingCheckMaxPeriod = 367 * 24 * time.Hour // a billing period is at most one year
 	billingCheckMaxCps    = 10000
+	maxGapsPerCp          = 100
 )
 
 // billingCheckMaxEnd keeps the period inside the dates the stores can represent.
@@ -27,6 +28,15 @@ type BillingCheckCp struct {
 	Direction     MeterDirection `json:"direction"`
 	ActiveSince   int64          `json:"activeSince"`
 	InactiveSince int64          `json:"inactiveSince"`
+	// Gaps are days inside the active window that count like days outside it (platform#310); optional.
+	Gaps []DateGap `json:"gaps,omitempty"`
+}
+
+// DateGap is a run of days, From the local start of the first day and To the start of the LAST day
+// (inclusive), both epoch ms like activeSince/inactiveSince.
+type DateGap struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
 }
 
 // BillingCheckMeter is the result for one requested entry, in request order. A metering point
@@ -40,6 +50,10 @@ type BillingCheckMeter struct {
 	// and the days (YYYY-MM-DD, chronological) they fall on.
 	L3Count int      `json:"l3Count"`
 	L3Days  []string `json:"l3Days"`
+	// Days (YYYY-MM-DD, chronological) inside a supply gap of the request on which this metering
+	// point has a value (platform#310). Such a quarter hour counts like any active one (data, L3);
+	// the gap may be wrong, so the day is to be clarified before billing.
+	GapValueDays []string `json:"gapValueDays"`
 	// First and last quarter hour (epoch ms) in the active window with a value (quality not L0);
 	// nil if there is none.
 	FirstData *int64 `json:"firstData"`
@@ -85,6 +99,23 @@ func (req *BillingCheckRequest) Validate() error {
 		}
 		if cp.Direction != CONSUMER_DIRECTION && cp.Direction != PRODUCER_DIRECTION {
 			return errors.New("invalid direction")
+		}
+		if err := ValidateGaps(cp.Gaps); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ValidateGaps rejects the gaps of one metering point of a report or check request: more than
+// maxGapsPerCp, or one running backwards (From after To).
+func ValidateGaps(gaps []DateGap) error {
+	if len(gaps) > maxGapsPerCp {
+		return errors.New("too many gaps")
+	}
+	for _, g := range gaps {
+		if g.From > g.To {
+			return errors.New("invalid gap: from after to")
 		}
 	}
 	return nil

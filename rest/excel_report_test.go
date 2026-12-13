@@ -57,3 +57,19 @@ func TestExcelReportWithoutAnyData(t *testing.T) {
 	require.Equal(t, 404, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"error":{"code":1000,"error":"no_entries","message":"no Rows found"}}`, rec.Body.String())
 }
+
+// Gaps that cannot be right are refused with 400 and a JSON error before the report is built (platform#310).
+func TestExcelReportRejectsInvalidGaps(t *testing.T) {
+	seed(t)
+	start, end := ms(day), ms(day.Add(23*time.Hour+45*time.Minute))
+	for name, gaps := range map[string]string{
+		"from after to": fmt.Sprintf(`[{"from":%d,"to":%d}]`, end, start),
+		"101 gaps":      "[" + strings.TrimSuffix(strings.Repeat(`{"from":1,"to":2},`, 101), ",") + "]",
+	} {
+		body := fmt.Sprintf(`{"start":%d,"end":%d,"communityId":"%s","cps":[{"meteringPoint":"%s","direction":"CONSUMPTION","name":"N","activeSince":%d,"inactiveSince":%d,"gaps":%s}]}`,
+			start, end, ecId, meter, start, end, gaps)
+		rec := apitest.Do(apitest.Router(), apitest.Request{Method: "POST", Path: "/eeg/" + ecId + "/excel/report/download", Header: appHeader(), Body: body})
+		assert.Equal(t, 400, rec.Code, "%s: %s", name, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"error"`, name)
+	}
+}

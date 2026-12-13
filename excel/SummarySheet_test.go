@@ -109,7 +109,7 @@ func TestSummaryDataOkQoV(t *testing.T) {
 			p := ctx.cps[0] // erster Verbraucher, SourceIdx 0
 			ss := &SummarySheet{name: "Summary"}
 			assert.NoError(t, ss.handleParticipantReport(ctx, p, consumerMatrix, producerMatrix,
-				time.Date(2023, time.Month(1), 1, 12, 0, 0, 0, time.Local), line.QoVConsumers, line.QoVProducers))
+				time.Date(2023, time.Month(1), 1, 12, 0, 0, 0, time.Local), line))
 			assert.Equal(t, tt.want, p.QoV)
 		})
 	}

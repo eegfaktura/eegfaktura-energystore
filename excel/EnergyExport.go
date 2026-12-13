@@ -49,6 +49,11 @@ type ParticipantCp struct {
 	// und die Tage, an denen sie auftraten (chronologisch, ohne Dubletten).
 	QoVCount [3]int      `json:"qoVCount,omitempty"`
 	QoVDays  [3][]string `json:"qoVDays,omitempty"`
+	// Gaps: days inside the active period without supply, treated like inactive (platform#310); optional.
+	Gaps []model.DateGap `json:"gaps,omitempty"`
+	// GapValueDays: days (dd.mm.yyyy, chronological, no duplicates) inside a gap on which the metering point
+	// has a value; filled by the summary sheet while it counts them (platform#310).
+	GapValueDays []string `json:"-"`
 }
 
 type SummaryMeterResult struct {
@@ -65,6 +70,7 @@ type SummaryMeterResult struct {
 	CountL2       int
 	CountL3       int
 	Days          [3][]string
+	GapValueDays  []string
 	Total         float64
 	Coverage      float64
 	Share         float64
@@ -310,6 +316,13 @@ func ExportEnergyToExcel(ctx context.Context, tenant, ecid string, start, end ti
 func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []interface{} {
 	lineDate, _ := utils.ConvertRowIdToTime("CP", line.Id)
 	consumerMatrix, producerMatrix := utils.ConvertLineToMatrix(line)
+	// A value in a supply gap has the L3 colour whatever its quality, also the slots without a value (platform#310).
+	setGapCell := func(row, col int, matrix *model.Matrix, qov int) excelize.Cell {
+		if qov < 1 || qov > 3 {
+			return excelize.Cell{Value: "", StyleID: stylesQoV[4]}
+		}
+		return excelize.Cell{Value: utils.RoundToFixed(matrix.GetElm(row, col), 6), StyleID: stylesQoV[4]}
+	}
 	setCellValue1 := func(row, col int, matrix *model.Matrix, qov int) excelize.Cell {
 		_qov := qov
 		if _qov == 1 {
@@ -327,11 +340,19 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 
 	participantCells := func(p *ParticipantCp, m *model.CounterPointMeta) []interface{} {
 		if p.Direction == model.CONSUMER_DIRECTION {
-			if utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
+			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, utils.GapValue(line.Consumers, line.QoVConsumers, m.SourceIdx, 3))
+			if inactive || utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},
+				}
+			}
+			if gapValue {
+				return []interface{}{
+					setGapCell(m.SourceIdx, 0, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+0)),
+					setGapCell(m.SourceIdx, 1, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+1)),
+					setGapCell(m.SourceIdx, 2, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+2)),
 				}
 			}
 			return []interface{}{
@@ -340,10 +361,17 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 				setCellValue1(m.SourceIdx, 2, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+2)),
 			}
 		} else {
-			if utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
+			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, utils.GapValue(line.Producers, line.QoVProducers, m.SourceIdx, 2))
+			if inactive || utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},
+				}
+			}
+			if gapValue {
+				return []interface{}{
+					setGapCell(m.SourceIdx, 0, producerMatrix, utils.GetInt(line.QoVProducers, (m.SourceIdx*2)+0)),
+					setGapCell(m.SourceIdx, 1, producerMatrix, utils.GetInt(line.QoVProducers, (m.SourceIdx*2)+1)),
 				}
 			}
 			return []interface{}{

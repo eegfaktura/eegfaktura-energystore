@@ -171,3 +171,13 @@ func TestDayKeyAndMetaRecordId(t *testing.T) {
 	assert.Equal(t, "0999/01/09/", DayKey(time.Date(999, 1, 9, 0, 0, 0, 0, time.Local)))
 	assert.Equal(t, "cpmeta/0", model.MetaRecordId)
 }
+
+func TestIsLineDateInGap(t *testing.T) {
+	d := func(day int) time.Time { return time.Date(2026, 6, day, 0, 0, 0, 0, tz.Vienna) }
+	gaps := []model.DateGap{{From: d(10).UnixMilli(), To: d(12).UnixMilli()}}
+	assert.False(t, IsLineDateInGap(d(10).Add(-15*time.Minute), gaps))
+	assert.True(t, IsLineDateInGap(d(10), gaps), "first gap day")
+	assert.True(t, IsLineDateInGap(d(12).Add(23*time.Hour+45*time.Minute), gaps), "last gap day up to 23:59")
+	assert.False(t, IsLineDateInGap(d(13), gaps))
+	assert.False(t, IsLineDateInGap(d(11), nil))
+}

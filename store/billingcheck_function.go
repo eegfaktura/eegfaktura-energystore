@@ -32,6 +32,7 @@ type bcEntry struct {
 	sourceIdx int
 	consumer  bool
 	from, to  time.Time // active window: activation day 00:00 to the end of the inactive day
+	gaps      []model.DateGap
 }
 
 func NewBillingCheck(req *model.BillingCheckRequest) *BillingCheck {
@@ -49,6 +50,7 @@ func NewBillingCheck(req *model.BillingCheckRequest) *BillingCheck {
 			ActiveSince:   cp.ActiveSince,
 			InactiveSince: cp.InactiveSince,
 			L3Days:        []string{},
+			GapValueDays:  []string{},
 			MissingDays:   []string{},
 		}
 	}
@@ -100,6 +102,7 @@ func (bc *BillingCheck) HandleStart(ctx *EngineContext) error {
 			consumer:  cp.Direction == model.CONSUMER_DIRECTION,
 			from:      time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.Local),
 			to:        to,
+			gaps:      cp.Gaps,
 		})
 	}
 	return nil
@@ -135,14 +138,27 @@ func (bc *BillingCheck) HandleLine(ctx *EngineContext, line *model.RawSourceLine
 		if ts.Before(e.from) || ts.After(e.to) {
 			continue
 		}
-		var hasValue, hasL3 bool
+		var hasValue, hasL3, inGapValue bool
 		if e.consumer {
-			hasValue, hasL3 = slotQuality(line.Consumers, line.QoVConsumers, e.sourceIdx, 3)
+			hasValue, hasL3 = utils.SlotQuality(line.Consumers, line.QoVConsumers, e.sourceIdx, 3)
+			inGapValue = utils.GapValue(line.Consumers, line.QoVConsumers, e.sourceIdx, 3)
 		} else {
-			hasValue, hasL3 = slotQuality(line.Producers, line.QoVProducers, e.sourceIdx, 2)
+			hasValue, hasL3 = utils.SlotQuality(line.Producers, line.QoVProducers, e.sourceIdx, 2)
+			inGapValue = utils.GapValue(line.Producers, line.QoVProducers, e.sourceIdx, 2)
+		}
+		inactive, gapValue := utils.GapSlot(ts, e.gaps, inGapValue)
+		if inactive {
+			continue
 		}
 
 		m := &bc.Result.Meters[e.idx]
+		if gapValue {
+			// A value in a gap is data that counts, and is listed: the gap may be wrong (platform#310).
+			date := ts.Format("2006-01-02")
+			if len(m.GapValueDays) == 0 || m.GapValueDays[len(m.GapValueDays)-1] != date {
+				m.GapValueDays = append(m.GapValueDays, date)
+			}
+		}
 		if hasValue {
 			t := ts.UnixMilli()
 			if m.FirstData == nil {
@@ -190,6 +206,9 @@ func (bc *BillingCheck) countMissing() {
 		m := &bc.Result.Meters[i]
 		present := bc.present[i]
 		for d := from; d <= to; d++ {
+			if utils.IsLineDateInGap(bc.periodStart.AddDate(0, 0, d), cp.Gaps) {
+				continue
+			}
 			expected, got := expectedPerDay[d], 0
 			if present != nil {
 				got = int(present[d])
@@ -202,25 +221,6 @@ func (bc *BillingCheck) countMissing() {
 			}
 		}
 	}
-}
-
-// slotQuality reports whether one metering point (width 3 for consumers, 2 for producers) has a
-// value (quality not L0) and an L3 value in the line. The import grows the arrays only up to the
-// highest index written, so they may end inside the block: a missing value is L0, a value without
-// quality counts as L1.
-func slotQuality(values []float64, qovs []int, idx, width int) (hasValue, hasL3 bool) {
-	for k := idx * width; k < idx*width+width; k++ {
-		if k >= len(values) {
-			break
-		}
-		q := 1
-		if k < len(qovs) {
-			q = qovs[k]
-		}
-		hasValue = hasValue || q != 0
-		hasL3 = hasL3 || q == 3
-	}
-	return hasValue, hasL3
 }
 
 func QueryBillingCheck(tenant, ecid string, req *model.BillingCheckRequest) (*model.BillingCheckResponse, error) {

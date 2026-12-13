@@ -321,3 +321,90 @@ func TestBillingCheck_MissingOnClockChangeDays(t *testing.T) {
 		assert.Equal(t, 0, res.Meters[0].MissingCount, d.Format("2006-01-02"))
 	}
 }
+
+func withGaps(cp model.BillingCheckCp, gaps ...model.DateGap) model.BillingCheckCp {
+	cp.Gaps = gaps
+	return cp
+}
+
+func gapDays(from, to int) model.DateGap {
+	return model.DateGap{From: bcDay(from).UnixMilli(), To: bcDay(to).UnixMilli()}
+}
+
+// A value in a gap is never hidden (platform#310): the quarter hour counts like an active one (data, L3)
+// and its day is listed in gapValueDays; no missing finding for gap days.
+func TestBillingCheck_ValueInGapCountsAndIsListed(t *testing.T) {
+	bcSeed(t, func(id string, line *model.RawSourceLine) {
+		if id == "CP/2026/02/06/08/00/00" { // L3 inside the gap
+			line.QoVConsumers[1] = 3
+		}
+	})
+	res, err := QueryBillingCheck(bcTenant, bcEcId, bcRequest(
+		withGaps(cons(bcCons, 0, 0), gapDays(5, 7)),
+		cons(bcCons, 0, 0),
+	))
+	require.NoError(t, err)
+
+	m := res.Meters[0]
+	assert.Equal(t, []string{"2026-02-05", "2026-02-06", "2026-02-07"}, m.GapValueDays)
+	assert.Equal(t, 1, m.L3Count, "L3 in the gap counts")
+	assert.Equal(t, []string{"2026-02-06"}, m.L3Days)
+	assert.Equal(t, 0, m.MissingCount)
+	assert.Equal(t, bcDay(1).UnixMilli(), *m.FirstData)
+
+	assert.Equal(t, []string{}, res.Meters[1].GapValueDays, "no gaps requested, nothing listed")
+}
+
+// Only the quarter hours with a value make the day a gap value day; the rest of the gap stays as before
+// (not data, not missing).
+func TestBillingCheck_GapDayWithPartialValues(t *testing.T) {
+	bcStore(t, []*model.CounterPointMeta{{ID: "cpmeta/0", Name: bcCons, SourceIdx: 0, Dir: model.CONSUMER_DIRECTION}},
+		[]*model.RawSourceLine{
+			{Id: "CP/2026/02/10/00/00/00", Consumers: []float64{1, 0, 0}, QoVConsumers: []int{1, 1, 1}},
+			{Id: "CP/2026/02/10/00/15/00", Consumers: []float64{0, 0, 0}, QoVConsumers: []int{0, 0, 0}},
+			{Id: "CP/2026/02/11/00/00/00", Consumers: []float64{0, 0, 0}, QoVConsumers: []int{0, 0, 0}},
+		})
+	res, err := QueryBillingCheck(bcTenant, bcEcId, bcRequest(withGaps(cons(bcCons, 0, 0), gapDays(10, 12))))
+	require.NoError(t, err)
+
+	m := res.Meters[0]
+	assert.Equal(t, []string{"2026-02-10"}, m.GapValueDays)
+	assert.Equal(t, bcDay(10).UnixMilli(), *m.FirstData)
+	assert.Equal(t, bcDay(10).UnixMilli(), *m.LastData, "the L0 quarter hours are no data")
+	assert.Equal(t, 28*96-3*96, m.MissingCount, "the gap days are not missing, every other day is")
+	assert.NotContains(t, m.MissingDays, "2026-02-10")
+	assert.NotContains(t, m.MissingDays, "2026-02-11")
+	assert.InDelta(t, 1.0, res.Totals.Consumed, 1e-6)
+}
+
+// A gap without any value stays as before: nothing listed, nothing missing.
+func TestBillingCheck_GapWithoutValuesStaysEmpty(t *testing.T) {
+	bcSeed(t, nil) // bcCons2 has no values after 20.02.
+	res, err := QueryBillingCheck(bcTenant, bcEcId, bcRequest(withGaps(cons(bcCons2, 0, 0), gapDays(22, 24))))
+	require.NoError(t, err)
+
+	m := res.Meters[0]
+	assert.Equal(t, []string{}, m.GapValueDays)
+	assert.Equal(t, []string{}, m.L3Days)
+	assert.Equal(t, 5*96, m.MissingCount, "only 21., 25.-28. are missing, the gap days are not")
+	assert.Equal(t, []string{"2026-02-21", "2026-02-25", "2026-02-26", "2026-02-27", "2026-02-28"}, m.MissingDays)
+}
+
+// Zeros in a gap count as no value (decision 13.12.): an Excel import writes empty cells as L1 zeros, which
+// must not mark a correct gap; outside the gap the same zeros stay data.
+func TestBillingCheck_ZerosInGapAreNoValue(t *testing.T) {
+	bcStore(t, []*model.CounterPointMeta{{ID: "cpmeta/0", Name: bcCons, SourceIdx: 0, Dir: model.CONSUMER_DIRECTION}},
+		[]*model.RawSourceLine{
+			{Id: "CP/2026/02/09/00/00/00", Consumers: []float64{0, 0, 0}, QoVConsumers: []int{1, 1, 1}},
+			{Id: "CP/2026/02/10/00/00/00", Consumers: []float64{0, 0, 0}, QoVConsumers: []int{1, 1, 1}},
+			{Id: "CP/2026/02/10/00/15/00", Consumers: []float64{0, 0, 0}, QoVConsumers: []int{1, 3, 1}},
+		})
+	res, err := QueryBillingCheck(bcTenant, bcEcId, bcRequest(withGaps(cons(bcCons, 0, 0), gapDays(10, 12))))
+	require.NoError(t, err)
+
+	m := res.Meters[0]
+	assert.Equal(t, []string{}, m.GapValueDays)
+	assert.Equal(t, 0, m.L3Count, "an L3 zero in the gap is no value either")
+	assert.Equal(t, bcDay(9).UnixMilli(), *m.FirstData, "zeros outside the gap are data")
+	assert.Equal(t, bcDay(9).UnixMilli(), *m.LastData)
+}
