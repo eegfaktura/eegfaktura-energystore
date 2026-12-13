@@ -8,6 +8,13 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Changed
+- **Supply gaps (platform#310), review follow-up:** the gaps of a metering point are converted to day numbers once per
+  request instead of for every quarter hour of the report and the check; the report request and the pre-billing check
+  answer 400 ("too many gaps in the request") above 10,000 gaps in total (the limit of 100 per entry stays). No change
+  to the results. The helpers for the gap note moved to `excel/gapnote.go`; new tests pin the response key `gapValueDays`
+  of the check and cover producers, several or overlapping gaps and gaps beyond the period.
+
 ## [1.15.0] – 2026-12-13
 
 ### Added
