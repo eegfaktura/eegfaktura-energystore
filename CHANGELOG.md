@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.15.0] – 2026-12-13
+
 ### Added
 - **Optional `gaps` in the energy report and the pre-billing check request** (platform#310, caller eegfaktura-web). Each
   metering point entry may list `gaps: [{from, to}]` (epoch ms of the local start of day, `to` = last gap day,
