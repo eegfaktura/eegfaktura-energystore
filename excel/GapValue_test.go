@@ -24,6 +24,7 @@ import (
 func gapValueExport(t *testing.T) *excelize.File {
 	t.Helper()
 	resetTestData()
+	t.Cleanup(resetTestData) // the gap must not reach other tests of the shared fixture
 	gapDay := time.Date(2023, time.January, 2, 0, 0, 0, 0, time.Local).UnixMilli()
 	exportCps.Cps[0].Gaps = []model.DateGap{{From: gapDay, To: gapDay}}
 

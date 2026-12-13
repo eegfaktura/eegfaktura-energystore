@@ -152,9 +152,9 @@ func (bc *BillingCheck) HandleLine(ctx *EngineContext, line *model.RawSourceLine
 		m := &bc.Result.Meters[e.idx]
 		if gapValue {
 			// A value in a gap is data that counts, and is listed: the gap may be wrong (platform#310).
-			day := ts.Format("2006-01-02")
-			if len(m.GapValueDays) == 0 || m.GapValueDays[len(m.GapValueDays)-1] != day {
-				m.GapValueDays = append(m.GapValueDays, day)
+			date := ts.Format("2006-01-02")
+			if len(m.GapValueDays) == 0 || m.GapValueDays[len(m.GapValueDays)-1] != date {
+				m.GapValueDays = append(m.GapValueDays, date)
 			}
 		}
 		if hasValue {

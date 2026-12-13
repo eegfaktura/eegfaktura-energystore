@@ -11,7 +11,7 @@ this changelog highlights the changes relevant for overview and operations.
 ### Added
 - **Optional `gaps` in the energy report and the pre-billing check request** (platform#310, caller eegfaktura-web).
   Each metering point entry may list `gaps: [{from, to}]` (epoch ms of the local start of day, `to` = last gap day, inclusive,
-  like `activeSince`/`inactiveSince`). A quarter hour inside a gap counts like one outside the active period: no sums, no
+  like `activeSince`/`inactiveSince`). A quarter hour inside a gap without a value counts like one outside the active period: no sums, no
   L0/L2/L3 counts, DataOk unaffected, empty cells in the energy sheet, no missing-value or L3 finding in the check.
   A gap never hides a value, though: a gap quarter hour in which the metering point has a value (at least one slot with a
   quality other than L0) counts like a normal active one (sums, quality, L0/L2/L3, first and last data in the check). The

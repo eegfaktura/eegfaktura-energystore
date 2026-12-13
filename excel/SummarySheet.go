@@ -266,11 +266,7 @@ func (ss *SummarySheet) closeSheet(ctx *RunnerContext) error {
 
 	// Die Tage je Stufe haengen als Kommentar an der Zahl.
 	notes := []excelize.Comment{}
-	var addRuns func(row, col int, runs []excelize.RichTextRun)
-	addNote := func(row, col int, level string, count int, days []string) {
-		addRuns(row, col, qovDayNote(level, count, days))
-	}
-	addRuns = func(row, col int, runs []excelize.RichTextRun) {
+	addRuns := func(row, col int, runs []excelize.RichTextRun) {
 		if runs == nil {
 			return
 		}
@@ -282,6 +278,9 @@ func (ss *SummarySheet) closeSheet(ctx *RunnerContext) error {
 		notes = append(notes, excelize.Comment{
 			Cell: axis, Author: "eegfaktura", Width: w, Height: h, Paragraph: runs,
 		})
+	}
+	addNote := func(row, col int, level string, count int, days []string) {
+		addRuns(row, col, qovDayNote(level, count, days))
 	}
 
 	for _, c := range counterpoints.Consumer {
