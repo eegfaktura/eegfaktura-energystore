@@ -316,7 +316,7 @@ func ExportEnergyToExcel(ctx context.Context, tenant, ecid string, start, end ti
 func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []interface{} {
 	lineDate, _ := utils.ConvertRowIdToTime("CP", line.Id)
 	consumerMatrix, producerMatrix := utils.ConvertLineToMatrix(line)
-	// A value in a supply gap is orange whatever its quality, also the slots without a value (platform#310).
+	// A value in a supply gap has the L3 colour whatever its quality, also the slots without a value (platform#310).
 	setGapCell := func(row, col int, matrix *model.Matrix, qov int) excelize.Cell {
 		if qov < 1 || qov > 3 {
 			return excelize.Cell{Value: "", StyleID: stylesQoV[4]}

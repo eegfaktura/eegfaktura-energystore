@@ -376,7 +376,7 @@ func qovDayNote(level string, count int, days []string) []excelize.RichTextRun {
 	}
 }
 
-// meteringPointCell ist die Zelle mit der Zaehlpunkt-ID; orange, wenn der Zaehlpunkt Werte in einer
+// meteringPointCell ist die Zelle mit der Zaehlpunkt-ID; in der L3-Farbe, wenn der Zaehlpunkt Werte in einer
 // Versorgungsluecke hat (platform#310), die Tage stehen in der Notiz.
 func meteringPointCell(c SummaryMeterResult, markGap int) excelize.Cell {
 	if len(c.GapValueDays) == 0 {

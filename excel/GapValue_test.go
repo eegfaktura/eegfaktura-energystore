@@ -70,7 +70,7 @@ func gapValueExport(t *testing.T) *excelize.File {
 }
 
 // Rule: a value in a gap counts like in an active quarter hour (sums, quality), a gap quarter hour
-// without a value stays out; the metering point cell is orange and the note names the day.
+// without a value stays out; the metering point cell has the gap colour and the note names the day.
 func TestSummaryValueInGapCountsAndMarks(t *testing.T) {
 	f := gapValueExport(t)
 	rows, err := f.GetRows("Summary")
@@ -81,7 +81,7 @@ func TestSummaryValueInGapCountsAndMarks(t *testing.T) {
 	assert.Equal(t, "1", rows[12][7], "L2 of the partial quarter hour")
 	assert.Equal(t, "191", rows[12][9], "the values in the gap are summed, the empty gap quarter hour is not")
 
-	assert.Equal(t, gapValueColor, fillColor(t, f, "Summary", "A13"), "metering point cell is orange")
+	assert.Equal(t, gapValueColor, fillColor(t, f, "Summary", "A13"), "metering point cell has the gap colour")
 	assert.Equal(t, "", fillColor(t, f, "Summary", "A14"), "the second consumer has no gap")
 
 	comments, err := f.GetComments("Summary")
