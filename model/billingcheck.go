@@ -50,6 +50,10 @@ type BillingCheckMeter struct {
 	// and the days (YYYY-MM-DD, chronological) they fall on.
 	L3Count int      `json:"l3Count"`
 	L3Days  []string `json:"l3Days"`
+	// Days (YYYY-MM-DD, chronological) inside a supply gap of the request on which this metering
+	// point has a value (platform#310). Such a quarter hour counts like any active one (data, L3);
+	// the gap may be wrong, so the day is to be clarified before billing.
+	GapValueDays []string `json:"gapValueDays"`
 	// First and last quarter hour (epoch ms) in the active window with a value (quality not L0);
 	// nil if there is none.
 	FirstData *int64 `json:"firstData"`

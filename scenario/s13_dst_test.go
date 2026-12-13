@@ -54,7 +54,8 @@ func TestS13_GapEndingOnAutumnClockChange(t *testing.T) {
 	assert.True(t, cp.QoV)
 
 	m := dstCheck(t, first, last, day(2026, 10, 25).Add(23*time.Hour), gapOf(day(2026, 10, 24), day(2026, 10, 25)))
-	assert.Equal(t, 0, m.L3Count, "L3 at 23:00 of the last gap day is not counted")
+	assert.Equal(t, 4, m.L3Count, "a value in the gap is never hidden: L3 at 23:00 of the last gap day counts")
+	assert.Equal(t, []string{"2026-10-25"}, m.GapValueDays)
 	assert.Equal(t, 0, m.MissingCount)
 }
 
