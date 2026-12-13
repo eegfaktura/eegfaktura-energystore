@@ -316,6 +316,13 @@ func ExportEnergyToExcel(ctx context.Context, tenant, ecid string, start, end ti
 func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []interface{} {
 	lineDate, _ := utils.ConvertRowIdToTime("CP", line.Id)
 	consumerMatrix, producerMatrix := utils.ConvertLineToMatrix(line)
+	// A value in a supply gap is orange whatever its quality, also the slots without a value (platform#310).
+	setGapCell := func(row, col int, matrix *model.Matrix, qov int) excelize.Cell {
+		if qov < 1 || qov > 3 {
+			return excelize.Cell{Value: "", StyleID: stylesQoV[4]}
+		}
+		return excelize.Cell{Value: utils.RoundToFixed(matrix.GetElm(row, col), 6), StyleID: stylesQoV[4]}
+	}
 	setCellValue1 := func(row, col int, matrix *model.Matrix, qov int) excelize.Cell {
 		_qov := qov
 		if _qov == 1 {
@@ -333,11 +340,20 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 
 	participantCells := func(p *ParticipantCp, m *model.CounterPointMeta) []interface{} {
 		if p.Direction == model.CONSUMER_DIRECTION {
-			if utils.IsLineDateInactive(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}, p.Gaps) {
+			hasValue, _ := utils.SlotQuality(line.Consumers, line.QoVConsumers, m.SourceIdx, 3)
+			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, hasValue)
+			if inactive || utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},
+				}
+			}
+			if gapValue {
+				return []interface{}{
+					setGapCell(m.SourceIdx, 0, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+0)),
+					setGapCell(m.SourceIdx, 1, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+1)),
+					setGapCell(m.SourceIdx, 2, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+2)),
 				}
 			}
 			return []interface{}{
@@ -346,10 +362,18 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 				setCellValue1(m.SourceIdx, 2, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+2)),
 			}
 		} else {
-			if utils.IsLineDateInactive(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}, p.Gaps) {
+			hasValue, _ := utils.SlotQuality(line.Producers, line.QoVProducers, m.SourceIdx, 2)
+			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, hasValue)
+			if inactive || utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
 					excelize.Cell{Value: ""},
+				}
+			}
+			if gapValue {
+				return []interface{}{
+					setGapCell(m.SourceIdx, 0, producerMatrix, utils.GetInt(line.QoVProducers, (m.SourceIdx*2)+0)),
+					setGapCell(m.SourceIdx, 1, producerMatrix, utils.GetInt(line.QoVProducers, (m.SourceIdx*2)+1)),
 				}
 			}
 			return []interface{}{

@@ -150,11 +150,6 @@ func localDayNumber(t time.Time) int {
 	return y*10000 + int(m)*100 + d
 }
 
-// IsLineDateInactive is IsLineDateOutOfRange, and also true inside one of the gaps.
-func IsLineDateInactive(lineDate time.Time, rangeTime [2]int64, gaps []model.DateGap) bool {
-	return IsLineDateOutOfRange(lineDate, rangeTime) || IsLineDateInGap(lineDate, gaps)
-}
-
 func IsLineDateOutOfRange(lineDate time.Time, rangeTime [2]int64) bool {
 	activeSince, inactiveSince := rangeTime[0], rangeTime[1]+86340000
 	return lineDate.Before(time.UnixMilli(activeSince)) || lineDate.After(time.UnixMilli(inactiveSince))

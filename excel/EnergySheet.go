@@ -63,7 +63,14 @@ func (es *EnergySheet) initSheet(ctx *RunnerContext) error {
 		return err
 	}
 
-	es.stylesQoV = []int{styleIdNumFmt, styleIdL2, styleIdL3, styleIdL0}
+	styleIdGap, err := f.NewStyle(&excelize.Style{
+		Fill: excelize.Fill{Type: "pattern", Color: []string{gapValueColor}, Pattern: 1},
+	})
+	if err != nil {
+		return err
+	}
+
+	es.stylesQoV = []int{styleIdNumFmt, styleIdL2, styleIdL3, styleIdL0, styleIdGap}
 
 	es.writer, err = f.NewStreamWriter(es.name)
 	if err != nil {
