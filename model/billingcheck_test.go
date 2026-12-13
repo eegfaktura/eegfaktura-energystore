@@ -41,3 +41,17 @@ func TestBillingCheckRequestValidateGaps(t *testing.T) {
 	assert.Error(t, req(DateGap{From: 6, To: 5}).Validate(), "from after to")
 	assert.Error(t, req(make([]DateGap, maxGapsPerCp+1)...).Validate(), "too many gaps")
 }
+
+// Each entry may carry maxGapsPerCp gaps, but the request as a whole only maxGapsPerRequest.
+func TestBillingCheckRequestValidateGapTotal(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local).UnixMilli()
+	req := func(cps int) *BillingCheckRequest {
+		r := &BillingCheckRequest{Start: start, End: start}
+		for i := 0; i < cps; i++ {
+			r.Cps = append(r.Cps, BillingCheckCp{MeteringPoint: "AT003", Direction: CONSUMER_DIRECTION, Gaps: make([]DateGap, maxGapsPerCp)})
+		}
+		return r
+	}
+	assert.NoError(t, req(maxGapsPerRequest/maxGapsPerCp).Validate(), "the limit itself")
+	assert.ErrorIs(t, req(maxGapsPerRequest/maxGapsPerCp+1).Validate(), ErrTooManyGapsInRequest)
+}

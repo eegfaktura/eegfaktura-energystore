@@ -236,8 +236,14 @@ func exportReport() middleware.JWTHandlerFunc {
 			return
 		}
 		meters := make([]string, len(cps.Cps))
+		gapTotal := 0
 		for i, cp := range cps.Cps {
-			if err := model.ValidateGaps(cp.Gaps); err != nil {
+			gapTotal += len(cp.Gaps)
+			err := model.ValidateGaps(cp.Gaps)
+			if err == nil {
+				err = model.ValidateGapTotal(gapTotal)
+			}
+			if err != nil {
 				respondWithError(w, http.StatusBadRequest, err.Error())
 				return
 			}

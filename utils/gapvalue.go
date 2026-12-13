@@ -2,8 +2,6 @@ package utils
 
 import (
 	"time"
-
-	"at.ourproject/energystore/model"
 )
 
 // SlotQuality reports whether one metering point (width 3 for consumers, 2 for producers) has a
@@ -48,8 +46,8 @@ func GapValue(values []float64, qovs []int, idx, width int) bool {
 // (gapValue): it counts like a normal active quarter hour and is reported for clarification. Outside
 // every gap both are false.
 // hasValue is GapValue of the metering point in the line.
-func GapSlot(lineDate time.Time, gaps []model.DateGap, hasValue bool) (inactive, gapValue bool) {
-	if !IsLineDateInGap(lineDate, gaps) {
+func GapSlot(lineDate time.Time, gaps GapDays, hasValue bool) (inactive, gapValue bool) {
+	if !gaps.Contains(lineDate) {
 		return false, false
 	}
 	return !hasValue, hasValue

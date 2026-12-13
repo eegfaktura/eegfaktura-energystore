@@ -9,6 +9,7 @@ const (
 	billingCheckMaxPeriod = 367 * 24 * time.Hour // a billing period is at most one year
 	billingCheckMaxCps    = 10000
 	maxGapsPerCp          = 100
+	maxGapsPerRequest     = 10000 // all metering points of one report or check request together
 )
 
 // billingCheckMaxEnd keeps the period inside the dates the stores can represent.
@@ -93,6 +94,7 @@ func (req *BillingCheckRequest) Validate() error {
 	if len(req.Cps) > billingCheckMaxCps {
 		return errors.New("too many metering points")
 	}
+	gapTotal := 0
 	for _, cp := range req.Cps {
 		if cp.MeteringPoint == "" {
 			return errors.New("metering point missing")
@@ -103,6 +105,23 @@ func (req *BillingCheckRequest) Validate() error {
 		if err := ValidateGaps(cp.Gaps); err != nil {
 			return err
 		}
+		gapTotal += len(cp.Gaps)
+		if err := ValidateGapTotal(gapTotal); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ErrTooManyGapsInRequest is the answer (400) when a request carries more than maxGapsPerRequest gaps in
+// total; the per-entry limit alone leaves the total to the request size.
+var ErrTooManyGapsInRequest = errors.New("too many gaps in the request")
+
+// ValidateGapTotal rejects a request whose entries carry more than maxGapsPerRequest gaps together;
+// total is the running sum including the entry just checked.
+func ValidateGapTotal(total int) error {
+	if total > maxGapsPerRequest {
+		return ErrTooManyGapsInRequest
 	}
 	return nil
 }

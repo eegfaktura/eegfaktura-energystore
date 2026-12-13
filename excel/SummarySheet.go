@@ -71,7 +71,7 @@ func (ss *SummarySheet) handleParticipantReport(ctx *RunnerContext, participant 
 	} else {
 		hasValue = utils.GapValue(line.Producers, QoVProducers, meta.SourceIdx, 2)
 	}
-	inactive, gapValue := utils.GapSlot(lineDate, participant.Gaps, hasValue)
+	inactive, gapValue := utils.GapSlot(lineDate, participant.gapDays, hasValue)
 	if inactive {
 		return nil
 	}

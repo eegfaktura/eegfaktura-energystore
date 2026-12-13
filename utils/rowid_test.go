@@ -174,10 +174,14 @@ func TestDayKeyAndMetaRecordId(t *testing.T) {
 
 func TestIsLineDateInGap(t *testing.T) {
 	d := func(day int) time.Time { return time.Date(2026, 6, day, 0, 0, 0, 0, tz.Vienna) }
-	gaps := []model.DateGap{{From: d(10).UnixMilli(), To: d(12).UnixMilli()}}
-	assert.False(t, IsLineDateInGap(d(10).Add(-15*time.Minute), gaps))
-	assert.True(t, IsLineDateInGap(d(10), gaps), "first gap day")
-	assert.True(t, IsLineDateInGap(d(12).Add(23*time.Hour+45*time.Minute), gaps), "last gap day up to 23:59")
-	assert.False(t, IsLineDateInGap(d(13), gaps))
-	assert.False(t, IsLineDateInGap(d(11), nil))
+	gaps := NewGapDays([]model.DateGap{{From: d(10).UnixMilli(), To: d(12).UnixMilli()}})
+	assert.False(t, gaps.Contains(d(10).Add(-15*time.Minute)))
+	assert.True(t, gaps.Contains(d(10)), "first gap day")
+	assert.True(t, gaps.Contains(d(12).Add(23*time.Hour+45*time.Minute)), "last gap day up to 23:59")
+	assert.False(t, gaps.Contains(d(13)))
+	assert.False(t, NewGapDays(nil).Contains(d(11)))
+	several := NewGapDays([]model.DateGap{{From: d(20).UnixMilli(), To: d(22).UnixMilli()}, {From: d(10).UnixMilli(), To: d(12).UnixMilli()}, {From: d(11).UnixMilli(), To: d(14).UnixMilli()}})
+	assert.True(t, several.Contains(d(13)), "second of two overlapping gaps")
+	assert.True(t, several.Contains(d(21)), "gap listed first")
+	assert.False(t, several.Contains(d(15)), "between the gaps")
 }

@@ -10,7 +10,7 @@ import (
 
 func TestGapSlot(t *testing.T) {
 	day := time.Date(2026, 6, 2, 0, 0, 0, 0, time.Local)
-	gaps := []model.DateGap{{From: day.UnixMilli(), To: day.UnixMilli()}}
+	gaps := NewGapDays([]model.DateGap{{From: day.UnixMilli(), To: day.UnixMilli()}})
 	at := day.Add(8 * time.Hour)
 
 	inactive, gapValue := GapSlot(at, gaps, false)
