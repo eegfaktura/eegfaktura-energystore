@@ -20,6 +20,7 @@ import (
 // entry and local day.
 type BillingCheck struct {
 	cps         []model.BillingCheckCp
+	gapDays     []utils.GapDays // per requested entry, converted once
 	entries     []bcEntry
 	periodStart time.Time
 	present     map[int][]int16 // per entry: quarter hours with a value per day of the period
@@ -43,7 +44,9 @@ func NewBillingCheck(req *model.BillingCheckRequest) *BillingCheck {
 		PeriodEnd:   time.Date(end.Year(), end.Month(), end.Day(), 23, 45, 0, 0, time.Local).UnixMilli(),
 		Meters:      make([]model.BillingCheckMeter, len(req.Cps)),
 	}
+	gapDays := make([]utils.GapDays, len(req.Cps))
 	for i, cp := range req.Cps {
+		gapDays[i] = utils.NewGapDays(cp.Gaps)
 		result.Meters[i] = model.BillingCheckMeter{
 			MeteringPoint: cp.MeteringPoint,
 			Direction:     cp.Direction,
@@ -54,7 +57,7 @@ func NewBillingCheck(req *model.BillingCheckRequest) *BillingCheck {
 			MissingDays:   []string{},
 		}
 	}
-	return &BillingCheck{cps: req.Cps, Result: result, present: map[int][]int16{},
+	return &BillingCheck{cps: req.Cps, gapDays: gapDays, Result: result, present: map[int][]int16{},
 		periodStart: time.UnixMilli(result.PeriodStart)}
 }
 
@@ -102,7 +105,7 @@ func (bc *BillingCheck) HandleStart(ctx *EngineContext) error {
 			consumer:  cp.Direction == model.CONSUMER_DIRECTION,
 			from:      time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.Local),
 			to:        to,
-			gaps:      utils.NewGapDays(cp.Gaps),
+			gaps:      bc.gapDays[i],
 		})
 	}
 	return nil
@@ -205,7 +208,7 @@ func (bc *BillingCheck) countMissing() {
 		}
 		m := &bc.Result.Meters[i]
 		present := bc.present[i]
-		gaps := utils.NewGapDays(cp.Gaps)
+		gaps := bc.gapDays[i]
 		for d := from; d <= to; d++ {
 			if gaps.Contains(bc.periodStart.AddDate(0, 0, d)) {
 				continue

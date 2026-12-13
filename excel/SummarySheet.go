@@ -101,11 +101,16 @@ func (ss *SummarySheet) handleParticipantReport(ctx *RunnerContext, participant 
 		return nil
 	}
 	if gapValue {
-		// In a gap a missing value (L0) is no L0, even if another value of the quarter hour is there; the
-		// present values count with their quality (platform#310, finding 9).
+		// In a gap a missing value (L0, or a 0 like in utils.GapValue) is no value, even if another value of
+		// the quarter hour is there: it counts neither as L0 nor with its quality; the present values count
+		// as usual (platform#310, finding 9).
+		values, width := line.Producers, 2
+		if participant.Direction == model.CONSUMER_DIRECTION {
+			values, width = line.Consumers, 3
+		}
 		present := make([]int, 0, len(qovs))
-		for _, q := range qovs {
-			if q != 0 {
+		for k, q := range qovs {
+			if i := meta.SourceIdx*width + k; q != 0 && i < len(values) && values[i] != 0 {
 				present = append(present, q)
 			}
 		}

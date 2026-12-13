@@ -94,47 +94,39 @@ func (req *BillingCheckRequest) Validate() error {
 	if len(req.Cps) > billingCheckMaxCps {
 		return errors.New("too many metering points")
 	}
-	gapTotal := 0
-	for _, cp := range req.Cps {
+	gaps := make([][]DateGap, len(req.Cps))
+	for i, cp := range req.Cps {
+		gaps[i] = cp.Gaps
 		if cp.MeteringPoint == "" {
 			return errors.New("metering point missing")
 		}
 		if cp.Direction != CONSUMER_DIRECTION && cp.Direction != PRODUCER_DIRECTION {
 			return errors.New("invalid direction")
 		}
-		if err := ValidateGaps(cp.Gaps); err != nil {
-			return err
-		}
-		gapTotal += len(cp.Gaps)
-		if err := ValidateGapTotal(gapTotal); err != nil {
-			return err
-		}
 	}
-	return nil
+	return ValidateRequestGaps(gaps)
 }
 
 // ErrTooManyGapsInRequest is the answer (400) when a request carries more than maxGapsPerRequest gaps in
 // total; the per-entry limit alone leaves the total to the request size.
 var ErrTooManyGapsInRequest = errors.New("too many gaps in the request")
 
-// ValidateGapTotal rejects a request whose entries carry more than maxGapsPerRequest gaps together;
-// total is the running sum including the entry just checked.
-func ValidateGapTotal(total int) error {
-	if total > maxGapsPerRequest {
-		return ErrTooManyGapsInRequest
-	}
-	return nil
-}
-
-// ValidateGaps rejects the gaps of one metering point of a report or check request: more than
-// maxGapsPerCp, or one running backwards (From after To).
-func ValidateGaps(gaps []DateGap) error {
-	if len(gaps) > maxGapsPerCp {
-		return errors.New("too many gaps")
-	}
-	for _, g := range gaps {
-		if g.From > g.To {
-			return errors.New("invalid gap: from after to")
+// ValidateRequestGaps rejects the gaps of a report or check request, one list per metering point entry:
+// more than maxGapsPerCp in one list, more than maxGapsPerRequest in all, or one running backwards (From
+// after To).
+func ValidateRequestGaps(perCp [][]DateGap) error {
+	total := 0
+	for _, gaps := range perCp {
+		if len(gaps) > maxGapsPerCp {
+			return errors.New("too many gaps")
+		}
+		for _, g := range gaps {
+			if g.From > g.To {
+				return errors.New("invalid gap: from after to")
+			}
+		}
+		if total += len(gaps); total > maxGapsPerRequest {
+			return ErrTooManyGapsInRequest
 		}
 	}
 	return nil

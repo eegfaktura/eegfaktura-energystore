@@ -65,26 +65,42 @@ func TestS13_ProducerValuesInGap(t *testing.T) {
 	assert.True(t, cp.QoV, "DataOk")
 	assert.InDelta(t, sum(values(prod, 96))*3, cp.Report.Produced, 1e-6, "the values in the gap are summed")
 }
-
-// S13 — a quarter hour in a gap with one value and the others missing: the value counts and is flagged, the
-// missing ones are no L0 and "Daten OK" stays true (finding 9, option b).
-func TestS13_PartialQuarterHourInGapIsNoL0(t *testing.T) {
+// partialGapExport exports June 1-2 for a consumer whose June 2 (a gap) has G.01 = cons L1 and the shares with
+// the given methods: every slot of the block is written, so the quality array covers all three slots.
+func partialGapExport(t *testing.T, share, cover string) excel.ParticipantCp {
+	t.Helper()
 	community(t)
 	d2 := june1.AddDate(0, 0, 1)
-	partial := testsupport.CrMsg(ecId, consumer).Direction(model.CONSUMER_DIRECTION).Energy(d2, "L1",
-		map[model.MeterCodeValue][]float64{model.CODE_CON: values(cons, 96)}).Message()
-	importMQTT(t, consumerMsg(june1, 96, "L1"), partial)
-	end := june1.AddDate(0, 0, 1)
-	cps := &excel.ExportParticipantEnergy{Start: june1.UnixMilli(), End: end.UnixMilli(), CommunityId: ecId,
+	zeros := make([]float64, 96)
+	msg := testsupport.CrMsg(ecId, consumer).Direction(model.CONSUMER_DIRECTION).
+		Energy(d2, "L1", map[model.MeterCodeValue][]float64{model.CODE_CON: values(cons, 96)}).
+		Energy(d2, share, map[model.MeterCodeValue][]float64{model.CODE_SHARE: zeros}).
+		Energy(d2, cover, map[model.MeterCodeValue][]float64{model.CODE_COVER: zeros}).Message()
+	importMQTT(t, consumerMsg(june1, 96, "L1"), msg)
+	cps := &excel.ExportParticipantEnergy{Start: june1.UnixMilli(), End: d2.UnixMilli(), CommunityId: ecId,
 		Cps: []excel.ParticipantCp{{MeteringPoint: consumer, Direction: model.CONSUMER_DIRECTION,
 			ActiveSince: june1.UnixMilli(), InactiveSince: june1.AddDate(1, 0, 0).UnixMilli(),
 			Gaps: []model.DateGap{dayGap(d2, d2)}}}}
-	_, err := excel.ExportEnergyToExcel(context.Background(), tenant, ecId, june1, end, cps)
+	_, err := excel.ExportEnergyToExcel(context.Background(), tenant, ecId, june1, d2, cps)
 	require.NoError(t, err)
+	return cps.Cps[0]
+}
 
-	cp := cps.Cps[0]
+// S13 — a quarter hour in a gap with one value and a missing one (L0): the value counts and is flagged, the
+// missing one is no L0 and "Daten OK" stays true (finding 9, option b).
+func TestS13_PartialQuarterHourInGapIsNoL0(t *testing.T) {
+	cp := partialGapExport(t, "L0", "L1")
 	assert.Equal(t, []string{"02.06.2026"}, cp.GapValueDays, "the value in the gap is flagged")
-	assert.Equal(t, 0, cp.QoVCount[0], "the missing shares are no L0 in the gap")
+	assert.Equal(t, 0, cp.QoVCount[0], "the missing share is no L0 in the gap")
 	assert.True(t, cp.QoV, "Daten OK")
 	assert.InDelta(t, sum(values(cons, 96))*2, cp.Report.Consumed, 1e-6, "the present value counts")
+}
+
+// S13 — a 0 counts as no value in a gap, per value: a 0 with L3 next to a value is neither L3 nor a reason for
+// "Daten OK" = FALSE (concept 4, as utils.GapValue).
+func TestS13_ZeroInGapQuarterHourIsNoValue(t *testing.T) {
+	cp := partialGapExport(t, "L3", "L1")
+	assert.Equal(t, 0, cp.QoVCount[2], "the L3 of a zero is no L3")
+	assert.True(t, cp.QoV, "Daten OK")
+	assert.Equal(t, []string{"02.06.2026"}, cp.GapValueDays)
 }

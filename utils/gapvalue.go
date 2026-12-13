@@ -2,6 +2,8 @@ package utils
 
 import (
 	"time"
+
+	"at.ourproject/energystore/model"
 )
 
 // SlotQuality reports whether one metering point (width 3 for consumers, 2 for producers) has a
@@ -51,4 +53,35 @@ func GapSlot(lineDate time.Time, gaps GapDays, hasValue bool) (inactive, gapValu
 		return false, false
 	}
 	return !hasValue, hasValue
+}
+
+// GapDays holds the gaps of one metering point as local calendar day numbers (yyyymmdd, From and To
+// inclusive), computed once per request: the lookup runs for every quarter hour of the report.
+type GapDays [][2]int
+
+// NewGapDays converts gaps (From and To are both days, To inclusive) to day numbers.
+func NewGapDays(gaps []model.DateGap) GapDays {
+	if len(gaps) == 0 {
+		return nil
+	}
+	days := make(GapDays, len(gaps))
+	for i, g := range gaps {
+		days[i] = [2]int{localDayNumber(time.UnixMilli(g.From)), localDayNumber(time.UnixMilli(g.To))}
+	}
+	return days
+}
+
+// Contains reports whether lineDate lies on a local calendar day of one of the gaps. Days are compared,
+// not instants: a day of 23 or 25 hours is whole.
+func (g GapDays) Contains(lineDate time.Time) bool {
+	if len(g) == 0 {
+		return false
+	}
+	day := localDayNumber(lineDate)
+	for _, r := range g {
+		if day >= r[0] && day <= r[1] {
+			return true
+		}
+	}
+	return false
 }

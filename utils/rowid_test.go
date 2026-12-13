@@ -172,7 +172,7 @@ func TestDayKeyAndMetaRecordId(t *testing.T) {
 	assert.Equal(t, "cpmeta/0", model.MetaRecordId)
 }
 
-func TestIsLineDateInGap(t *testing.T) {
+func TestGapDaysContains(t *testing.T) {
 	d := func(day int) time.Time { return time.Date(2026, 6, day, 0, 0, 0, 0, tz.Vienna) }
 	gaps := NewGapDays([]model.DateGap{{From: d(10).UnixMilli(), To: d(12).UnixMilli()}})
 	assert.False(t, gaps.Contains(d(10).Add(-15*time.Minute)))

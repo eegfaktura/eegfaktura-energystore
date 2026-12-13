@@ -11,10 +11,11 @@ this changelog highlights the changes relevant for overview and operations.
 ### Changed
 - **Supply gaps, report summary (platform#310):** in a gap a missing value (L0) no longer counts as L0 and no longer
   sets "Daten OK" to false, even when another value of the same quarter hour is present; the present value counts as
-  before (sums, quality) and stays marked. Outside gaps nothing changes; the check before billing is unchanged.
+  before (sums, quality) and stays marked. A value of 0 in a gap counts as missing per value as well (no L2/L3 from it). Outside gaps nothing changes; the check before billing is unchanged.
 - **Supply gaps (platform#310), review follow-up:** the gaps of a metering point are converted to day numbers once per
   request instead of for every quarter hour of the report and the check; the report request and the pre-billing check
-  answer 400 ("too many gaps in the request") above 10,000 gaps in total (the limit of 100 per entry stays). No change
+  answer 400 ("too many gaps in the request") above 10,000 gaps in total (the limit of 100 per entry stays; caller
+  eegfaktura-web, which sends a few gaps per metering point). No change
   to the results. The helpers for the gap note moved to `excel/gapnote.go`; new tests pin the response key `gapValueDays`
   of the check and cover producers, several or overlapping gaps and gaps beyond the period.
 
