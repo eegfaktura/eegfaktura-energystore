@@ -340,8 +340,7 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 
 	participantCells := func(p *ParticipantCp, m *model.CounterPointMeta) []interface{} {
 		if p.Direction == model.CONSUMER_DIRECTION {
-			hasValue, _ := utils.SlotQuality(line.Consumers, line.QoVConsumers, m.SourceIdx, 3)
-			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, hasValue)
+			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, utils.GapValue(line.Consumers, line.QoVConsumers, m.SourceIdx, 3))
 			if inactive || utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
@@ -362,8 +361,7 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 				setCellValue1(m.SourceIdx, 2, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+2)),
 			}
 		} else {
-			hasValue, _ := utils.SlotQuality(line.Producers, line.QoVProducers, m.SourceIdx, 2)
-			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, hasValue)
+			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, utils.GapValue(line.Producers, line.QoVProducers, m.SourceIdx, 2))
 			if inactive || utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
 				return []interface{}{
 					excelize.Cell{Value: ""},

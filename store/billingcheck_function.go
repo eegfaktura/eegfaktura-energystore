@@ -138,13 +138,15 @@ func (bc *BillingCheck) HandleLine(ctx *EngineContext, line *model.RawSourceLine
 		if ts.Before(e.from) || ts.After(e.to) {
 			continue
 		}
-		var hasValue, hasL3 bool
+		var hasValue, hasL3, inGapValue bool
 		if e.consumer {
 			hasValue, hasL3 = utils.SlotQuality(line.Consumers, line.QoVConsumers, e.sourceIdx, 3)
+			inGapValue = utils.GapValue(line.Consumers, line.QoVConsumers, e.sourceIdx, 3)
 		} else {
 			hasValue, hasL3 = utils.SlotQuality(line.Producers, line.QoVProducers, e.sourceIdx, 2)
+			inGapValue = utils.GapValue(line.Producers, line.QoVProducers, e.sourceIdx, 2)
 		}
-		inactive, gapValue := utils.GapSlot(ts, e.gaps, hasValue)
+		inactive, gapValue := utils.GapSlot(ts, e.gaps, inGapValue)
 		if inactive {
 			continue
 		}

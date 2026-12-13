@@ -39,3 +39,10 @@ func TestSlotQuality(t *testing.T) {
 	v, _ = SlotQuality([]float64{1}, nil, 0, 3)
 	assert.True(t, v, "a value without quality counts as L1")
 }
+
+func TestGapValue(t *testing.T) {
+	assert.True(t, GapValue([]float64{0, 0, 0, 0, 2, 0}, []int{1, 1, 1, 0, 1, 0}, 1, 3), "a non-zero value with a quality")
+	assert.False(t, GapValue([]float64{0, 0, 0}, []int{1, 1, 1}, 0, 3), "L1 zeros (Excel import of empty cells) are no value")
+	assert.False(t, GapValue([]float64{5, 0}, []int{0, 0}, 0, 2), "L0 is no value")
+	assert.True(t, GapValue([]float64{5}, nil, 0, 2), "a value without quality counts as L1")
+}

@@ -389,3 +389,22 @@ func TestBillingCheck_GapWithoutValuesStaysEmpty(t *testing.T) {
 	assert.Equal(t, 5*96, m.MissingCount, "only 21., 25.-28. are missing, the gap days are not")
 	assert.Equal(t, []string{"2026-02-21", "2026-02-25", "2026-02-26", "2026-02-27", "2026-02-28"}, m.MissingDays)
 }
+
+// Zeros in a gap count as no value (decision 13.12.): an Excel import writes empty cells as L1 zeros, which
+// must not mark a correct gap; outside the gap the same zeros stay data.
+func TestBillingCheck_ZerosInGapAreNoValue(t *testing.T) {
+	bcStore(t, []*model.CounterPointMeta{{ID: "cpmeta/0", Name: bcCons, SourceIdx: 0, Dir: model.CONSUMER_DIRECTION}},
+		[]*model.RawSourceLine{
+			{Id: "CP/2026/02/09/00/00/00", Consumers: []float64{0, 0, 0}, QoVConsumers: []int{1, 1, 1}},
+			{Id: "CP/2026/02/10/00/00/00", Consumers: []float64{0, 0, 0}, QoVConsumers: []int{1, 1, 1}},
+			{Id: "CP/2026/02/10/00/15/00", Consumers: []float64{0, 0, 0}, QoVConsumers: []int{1, 3, 1}},
+		})
+	res, err := QueryBillingCheck(bcTenant, bcEcId, bcRequest(withGaps(cons(bcCons, 0, 0), gapDays(10, 12))))
+	require.NoError(t, err)
+
+	m := res.Meters[0]
+	assert.Equal(t, []string{}, m.GapValueDays)
+	assert.Equal(t, 0, m.L3Count, "an L3 zero in the gap is no value either")
+	assert.Equal(t, bcDay(9).UnixMilli(), *m.FirstData, "zeros outside the gap are data")
+	assert.Equal(t, bcDay(9).UnixMilli(), *m.LastData)
+}

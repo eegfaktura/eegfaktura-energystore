@@ -67,9 +67,9 @@ func (ss *SummarySheet) handleParticipantReport(ctx *RunnerContext, participant 
 	// counts like any active quarter hour and its day is noted for the metering point cell (platform#310).
 	var hasValue bool
 	if participant.Direction == model.CONSUMER_DIRECTION {
-		hasValue, _ = utils.SlotQuality(line.Consumers, QoVConsumers, meta.SourceIdx, 3)
+		hasValue = utils.GapValue(line.Consumers, QoVConsumers, meta.SourceIdx, 3)
 	} else {
-		hasValue, _ = utils.SlotQuality(line.Producers, QoVProducers, meta.SourceIdx, 2)
+		hasValue = utils.GapValue(line.Producers, QoVProducers, meta.SourceIdx, 2)
 	}
 	inactive, gapValue := utils.GapSlot(lineDate, participant.Gaps, hasValue)
 	if inactive {
