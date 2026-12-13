@@ -13,6 +13,12 @@ this changelog highlights the changes relevant for overview and operations.
   Each metering point entry may list `gaps: [{from, to}]` (epoch ms of the local start of day, `to` = last gap day, inclusive,
   like `activeSince`/`inactiveSince`). A quarter hour inside a gap counts like one outside the active period: no sums, no
   L0/L2/L3 counts, DataOk unaffected, empty cells in the energy sheet, no missing-value or L3 finding in the check.
+  A gap never hides a value, though: a gap quarter hour in which the metering point has a value (at least one slot with a
+  quality other than L0) counts like a normal active one (sums, quality, L0/L2/L3, first and last data in the check). The
+  report marks it orange: the cell with the metering point id in the Summary sheet, with a note "Werte in Versorgungslücke:
+  <days> – klären", and the cells of that quarter hour in the sheet "Energiedaten" (orange wins over the quality colours,
+  slots without a value are orange and empty). The check returns the days as `gapValueDays` (YYYY-MM-DD, chronological, per
+  metering point entry, `[]` if none); gap days stay out of the missing-value count.
   Days are compared as local calendar days, so a gap ending on a clock change day (25 or 23 hours) is covered whole.
   The pre-billing check no longer counts gap days as missing, so web's Smart re-request does not ask the grid operator for
   them again. A request with a gap whose `from` is after its `to`, or with more than 100 gaps for one metering point, is
