@@ -18,7 +18,7 @@ import (
 //	s=10   01.01. 02:30  L3 on slot 0, outside the gap
 //	s=100  02.01. 01:00  L3 on slot 0, inside the gap: a value
 //	s=110  02.01. 03:30  no value at all, inside the gap: counts like outside the window
-//	s=120  02.01. 06:00  partial: slot 0 and 2 without quality (L0), slot 1 L2, inside the gap: a value
+//	s=120  02.01. 06:00  partial: slot 0 and 2 without quality (L0), slot 1 L2, inside the gap: a value; its L0 slots are no L0
 //
 // Every other quarter hour has three L1 values of 1.
 func gapValueExport(t *testing.T) *excelize.File {
@@ -77,7 +77,7 @@ func TestSummaryValueInGapCountsAndMarks(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t, "2", rows[12][8], "L3: s=10 outside and s=100 inside the gap")
-	assert.Equal(t, "1", rows[12][6], "L0: only the partial quarter hour s=120 (a value in the gap), not the empty s=110")
+	assert.Equal(t, "", rows[12][6], "L0 (empty = none): in a gap a missing value is no L0, neither the empty s=110 nor the partial s=120")
 	assert.Equal(t, "1", rows[12][7], "L2 of the partial quarter hour")
 	assert.Equal(t, "191", rows[12][9], "the values in the gap are summed, the empty gap quarter hour is not")
 

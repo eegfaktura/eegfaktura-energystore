@@ -390,6 +390,47 @@ func TestBillingCheck_GapWithoutValuesStaysEmpty(t *testing.T) {
 	assert.Equal(t, []string{"2026-02-21", "2026-02-25", "2026-02-26", "2026-02-27", "2026-02-28"}, m.MissingDays)
 }
 
+// A producer with values in a gap is listed like a consumer.
+func TestBillingCheck_ProducerValueInGap(t *testing.T) {
+	bcSeed(t, nil)
+	prod := model.BillingCheckCp{MeteringPoint: bcProd, Direction: model.PRODUCER_DIRECTION}
+	res, err := QueryBillingCheck(bcTenant, bcEcId, bcRequest(withGaps(prod, gapDays(5, 7))))
+	require.NoError(t, err)
+
+	m := res.Meters[0]
+	assert.Equal(t, []string{"2026-02-05", "2026-02-06", "2026-02-07"}, m.GapValueDays)
+	assert.Equal(t, 0, m.MissingCount)
+}
+
+// Several gaps, given unsorted and overlapping: the union counts, days with values are listed once and sorted.
+func TestBillingCheck_SeveralAndOverlappingGaps(t *testing.T) {
+	bcSeed(t, nil) // bcCons2 has no values after 20.02.
+	res, err := QueryBillingCheck(bcTenant, bcEcId, bcRequest(
+		withGaps(cons(bcCons2, 0, 0), gapDays(20, 22), gapDays(7, 10), gapDays(5, 8)),
+	))
+	require.NoError(t, err)
+
+	m := res.Meters[0]
+	assert.Equal(t, []string{"2026-02-05", "2026-02-06", "2026-02-07", "2026-02-08", "2026-02-09", "2026-02-10", "2026-02-20"}, m.GapValueDays)
+	assert.Equal(t, 6*96, m.MissingCount, "23.-28. are missing, 21. and 22. are gap days")
+}
+
+// A gap that starts before and ends after the period only counts for the days inside it.
+func TestBillingCheck_GapExtendingBeyondThePeriod(t *testing.T) {
+	bcSeed(t, nil)
+	res, err := QueryBillingCheck(bcTenant, bcEcId, bcRequest(
+		withGaps(cons(bcCons, 0, 0), gapDays(-5, 3), gapDays(26, 40)),
+		withGaps(cons(bcCons2, 0, 0), gapDays(-5, 40)),
+	))
+	require.NoError(t, err)
+
+	m := res.Meters[0]
+	assert.Equal(t, []string{"2026-02-01", "2026-02-02", "2026-02-03", "2026-02-26", "2026-02-27", "2026-02-28"}, m.GapValueDays)
+	assert.Equal(t, 0, m.MissingCount)
+	assert.Equal(t, []string{"2026-02-01", "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06", "2026-02-07", "2026-02-08", "2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13", "2026-02-14", "2026-02-15", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20"}, res.Meters[1].GapValueDays)
+	assert.Equal(t, 0, res.Meters[1].MissingCount, "the whole period is gap")
+}
+
 // Zeros in a gap count as no value (decision 13.12.): an Excel import writes empty cells as L1 zeros, which
 // must not mark a correct gap; outside the gap the same zeros stay data.
 func TestBillingCheck_ZerosInGapAreNoValue(t *testing.T) {

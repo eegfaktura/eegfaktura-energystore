@@ -51,6 +51,8 @@ type ParticipantCp struct {
 	QoVDays  [3][]string `json:"qoVDays,omitempty"`
 	// Gaps: days inside the active period without supply, treated like inactive (platform#310); optional.
 	Gaps []model.DateGap `json:"gaps,omitempty"`
+	// gapDays are Gaps as day numbers, computed once in createRunnerContext.
+	gapDays utils.GapDays
 	// GapValueDays: days (dd.mm.yyyy, chronological, no duplicates) inside a gap on which the metering point
 	// has a value; filled by the summary sheet while it counts them (platform#310).
 	GapValueDays []string `json:"-"`
@@ -139,6 +141,7 @@ func createRunnerContext(db ebow.IBowStorage, start, end time.Time, cps *ExportP
 	var producers []*ParticipantCp
 	var consumers []*ParticipantCp
 	for i, _ := range cps.Cps {
+		cps.Cps[i].gapDays = utils.NewGapDays(cps.Cps[i].Gaps)
 		_cps = append(_cps, &cps.Cps[i])
 		// A metering point without stored data has no meta entry: no columns for it (the energy
 		// sheet dereferenced the missing meta and panicked); the summary sheet skips it as well.
@@ -340,7 +343,7 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 
 	participantCells := func(p *ParticipantCp, m *model.CounterPointMeta) []interface{} {
 		if p.Direction == model.CONSUMER_DIRECTION {
-			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, utils.GapValue(line.Consumers, line.QoVConsumers, m.SourceIdx, 3))
+			inactive, gapValue := utils.GapSlot(lineDate, p.gapDays, utils.GapValue(line.Consumers, line.QoVConsumers, m.SourceIdx, 3))
 			if inactive || utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
 				return []interface{}{
 					excelize.Cell{Value: ""},
@@ -361,7 +364,7 @@ func addLine(ctx *RunnerContext, line *model.RawSourceLine, stylesQoV []int) []i
 				setCellValue1(m.SourceIdx, 2, consumerMatrix, utils.GetInt(line.QoVConsumers, (m.SourceIdx*3)+2)),
 			}
 		} else {
-			inactive, gapValue := utils.GapSlot(lineDate, p.Gaps, utils.GapValue(line.Producers, line.QoVProducers, m.SourceIdx, 2))
+			inactive, gapValue := utils.GapSlot(lineDate, p.gapDays, utils.GapValue(line.Producers, line.QoVProducers, m.SourceIdx, 2))
 			if inactive || utils.IsLineDateOutOfRange(lineDate, [2]int64{p.ActiveSince, p.InactiveSince}) {
 				return []interface{}{
 					excelize.Cell{Value: ""},

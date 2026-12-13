@@ -73,3 +73,16 @@ func TestExcelReportRejectsInvalidGaps(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"error"`, name)
 	}
 }
+
+// 101 metering points with 100 gaps each exceed the 10,000 gaps of one request; the report request has
+// no body limit of its own (platform#310).
+func TestExcelReportRejectsTooManyGapsInTotal(t *testing.T) {
+	seed(t)
+	start, end := ms(day), ms(day.Add(23*time.Hour+45*time.Minute))
+	gaps := "[" + strings.TrimSuffix(strings.Repeat(`{"from":1,"to":2},`, 100), ",") + "]"
+	cp := fmt.Sprintf(`{"meteringPoint":"%s","direction":"CONSUMPTION","name":"N","activeSince":%d,"inactiveSince":%d,"gaps":%s}`, meter, start, end, gaps)
+	body := fmt.Sprintf(`{"start":%d,"end":%d,"communityId":"%s","cps":[%s]}`, start, end, ecId, strings.TrimSuffix(strings.Repeat(cp+",", 101), ","))
+	rec := apitest.Do(apitest.Router(), apitest.Request{Method: "POST", Path: "/eeg/" + ecId + "/excel/report/download", Header: appHeader(), Body: body})
+	assert.Equal(t, 400, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "too many gaps in the request")
+}

@@ -71,7 +71,7 @@ func (ss *SummarySheet) handleParticipantReport(ctx *RunnerContext, participant 
 	} else {
 		hasValue = utils.GapValue(line.Producers, QoVProducers, meta.SourceIdx, 2)
 	}
-	inactive, gapValue := utils.GapSlot(lineDate, participant.Gaps, hasValue)
+	inactive, gapValue := utils.GapSlot(lineDate, participant.gapDays, hasValue)
 	if inactive {
 		return nil
 	}
@@ -99,6 +99,22 @@ func (ss *SummarySheet) handleParticipantReport(ctx *RunnerContext, participant 
 	}
 	if qovs == nil {
 		return nil
+	}
+	if gapValue {
+		// In a gap a missing value (L0, or a 0 like in utils.GapValue) is no value, even if another value of
+		// the quarter hour is there: it counts neither as L0 nor with its quality; the present values count
+		// as usual (platform#310, finding 9).
+		values, width := line.Producers, 2
+		if participant.Direction == model.CONSUMER_DIRECTION {
+			values, width = line.Consumers, 3
+		}
+		present := make([]int, 0, len(qovs))
+		for k, q := range qovs {
+			if i := meta.SourceIdx*width + k; q != 0 && i < len(values) && values[i] != 0 {
+				present = append(present, q)
+			}
+		}
+		qovs = present
 	}
 
 	allOk := true
@@ -374,55 +390,6 @@ func qovDayNote(level string, count int, days []string) []excelize.RichTextRun {
 		{Text: head, Font: &excelize.Font{Bold: true, Size: 9, Family: "Calibri"}},
 		{Text: strings.Join(days, ", "), Font: &excelize.Font{Size: 9, Family: "Calibri"}},
 	}
-}
-
-// meteringPointCell ist die Zelle mit der Zaehlpunkt-ID; in der L3-Farbe, wenn der Zaehlpunkt Werte in einer
-// Versorgungsluecke hat (platform#310), die Tage stehen in der Notiz.
-func meteringPointCell(c SummaryMeterResult, markGap int) excelize.Cell {
-	if len(c.GapValueDays) == 0 {
-		return excelize.Cell{Value: c.MeteringPoint}
-	}
-	return excelize.Cell{Value: c.MeteringPoint, StyleID: markGap}
-}
-
-// gapValueNote nennt die Tage (dd.mm.yyyy, chronologisch) mit Werten in einer Versorgungsluecke, zu
-// Bereichen zusammengefasst.
-func gapValueNote(days []string) []excelize.RichTextRun {
-	if len(days) == 0 {
-		return nil
-	}
-	return []excelize.RichTextRun{
-		{Text: "Werte in Versorgungslücke: " + dayRanges(days) + " – klären",
-			Font: &excelize.Font{Size: 9, Family: "Calibri"}},
-	}
-}
-
-// dayRanges fasst aufeinanderfolgende Tage (dd.mm.yyyy) zu Bereichen zusammen: "12.10.–31.10.2026,
-// 03.11.2026"; ueber einen Jahreswechsel mit Jahr an beiden Enden.
-func dayRanges(days []string) string {
-	const layout = "02.01.2006"
-	parts := []string{}
-	for i := 0; i < len(days); {
-		j := i
-		for j+1 < len(days) {
-			cur, err1 := time.ParseInLocation(layout, days[j], time.Local)
-			next, err2 := time.ParseInLocation(layout, days[j+1], time.Local)
-			if err1 != nil || err2 != nil || cur.AddDate(0, 0, 1).Format(layout) != next.Format(layout) {
-				break
-			}
-			j++
-		}
-		switch {
-		case j == i:
-			parts = append(parts, days[i])
-		case days[i][6:] == days[j][6:]:
-			parts = append(parts, days[i][:6]+"–"+days[j])
-		default:
-			parts = append(parts, days[i]+"–"+days[j])
-		}
-		i = j + 1
-	}
-	return strings.Join(parts, ", ")
 }
 
 // noteBox schaetzt die Kastengroesse aus dem Text. Ohne eigene Angabe nimmt

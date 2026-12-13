@@ -236,12 +236,14 @@ func exportReport() middleware.JWTHandlerFunc {
 			return
 		}
 		meters := make([]string, len(cps.Cps))
+		gaps := make([][]model.DateGap, len(cps.Cps))
 		for i, cp := range cps.Cps {
-			if err := model.ValidateGaps(cp.Gaps); err != nil {
-				respondWithError(w, http.StatusBadRequest, err.Error())
-				return
-			}
 			meters[i] = cp.MeteringPoint
+			gaps[i] = cp.Gaps
+		}
+		if err := model.ValidateRequestGaps(gaps); err != nil {
+			respondWithError(w, http.StatusBadRequest, err.Error())
+			return
 		}
 		own, ok := allowMeters(w, r, claims, tenant, meters)
 		if !ok {
