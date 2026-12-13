@@ -65,6 +65,7 @@ func TestS13_ProducerValuesInGap(t *testing.T) {
 	assert.True(t, cp.QoV, "DataOk")
 	assert.InDelta(t, sum(values(prod, 96))*3, cp.Report.Produced, 1e-6, "the values in the gap are summed")
 }
+
 // partialGapExport exports June 1-2 for a consumer whose June 2 (a gap) has G.01 = cons L1 and the shares with
 // the given methods: every slot of the block is written, so the quality array covers all three slots.
 func partialGapExport(t *testing.T, share, cover string) excel.ParticipantCp {
