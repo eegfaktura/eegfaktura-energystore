@@ -11,7 +11,7 @@ name: Go cache
 on:
   push:
     branches: [main]
-    paths-ignore: ['CHANGELOG.md']
+    paths-ignore: ['CHANGELOG.md', 'changelog.d/**']
   workflow_dispatch:
 
 permissions:
