@@ -134,7 +134,8 @@ func localDayNumber(t time.Time) int {
 	return y*10000 + int(m)*100 + d
 }
 
+// IsLineDateOutOfRange reports whether lineDate lies outside [activeSince, inactiveSince]. The start is an
+// instant, the end day counts as a whole local calendar day (23, 24 or 25 h on clock change days).
 func IsLineDateOutOfRange(lineDate time.Time, rangeTime [2]int64) bool {
-	activeSince, inactiveSince := rangeTime[0], rangeTime[1]+86340000
-	return lineDate.Before(time.UnixMilli(activeSince)) || lineDate.After(time.UnixMilli(inactiveSince))
+	return lineDate.Before(time.UnixMilli(rangeTime[0])) || localDayNumber(lineDate) > localDayNumber(time.UnixMilli(rangeTime[1]))
 }

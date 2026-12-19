@@ -102,6 +102,27 @@ func TestIsLineDateOutOfRange(t *testing.T) {
 	assert.True(t, IsLineDateOutOfRange(until.Add(24*time.Hour), r))
 }
 
+// The until day ends at local midnight, whatever its length: 25 h on 2026-10-25, 23 h on 2026-03-29.
+func TestIsLineDateOutOfRangeClockChangeDays(t *testing.T) {
+	v := tz.Vienna
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, v)
+	until := func(y int, m time.Month, d int) [2]int64 {
+		return [2]int64{from.UnixMilli(), time.Date(y, m, d, 0, 0, 0, 0, v).UnixMilli()}
+	}
+
+	autumn := until(2026, 10, 25)
+	last := time.Date(2026, 10, 25, 23, 45, 0, 0, v)
+	assert.False(t, IsLineDateOutOfRange(last, autumn), "25 h day: 23:45 local is still the until day")
+	assert.True(t, IsLineDateOutOfRange(time.Date(2026, 10, 26, 0, 0, 0, 0, v), autumn))
+
+	spring := until(2026, 3, 29)
+	assert.False(t, IsLineDateOutOfRange(time.Date(2026, 3, 29, 23, 45, 0, 0, v), spring))
+	assert.True(t, IsLineDateOutOfRange(time.Date(2026, 3, 30, 0, 0, 0, 0, v), spring), "23 h day: 00:00 of the next day is out")
+
+	// the day before a 25 h day: 24 h after its midnight is not in the next day's range
+	assert.True(t, IsLineDateOutOfRange(time.Date(2026, 3, 29, 0, 0, 0, 0, v).Add(24*time.Hour), until(2026, 3, 28)))
+}
+
 func TestExamineDirection(t *testing.T) {
 	assert.Equal(t, model.PRODUCER_DIRECTION, ExamineDirection([]model.MqttEnergyData{{MeterCode: model.CODE_CON}, {MeterCode: model.CODE_PLUS}}))
 	assert.Equal(t, model.PRODUCER_DIRECTION, ExamineDirection([]model.MqttEnergyData{{MeterCode: model.CODE_GEN_TF}}))
