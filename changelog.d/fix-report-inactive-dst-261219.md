@@ -1,0 +1,2 @@
+### Fixed
+- **End date on clock change days in the energy export and summary** (261219-mm1): the last day of a metering point counted as a fixed 23:59 h, so on the 25 h day (last Sunday of October) its last hour was cut off and on the 23 h day (last Sunday of March) the first hour of the next day still counted. The end day is now compared as a local calendar day. The energy export and the summary change on clock change days for metering points whose end date falls on that day; all other days and metering points without an end date are unchanged.
