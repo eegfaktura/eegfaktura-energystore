@@ -119,8 +119,9 @@ func TestIsLineDateOutOfRangeClockChangeDays(t *testing.T) {
 	assert.False(t, IsLineDateOutOfRange(time.Date(2026, 3, 29, 23, 45, 0, 0, v), spring))
 	assert.True(t, IsLineDateOutOfRange(time.Date(2026, 3, 30, 0, 0, 0, 0, v), spring), "23 h day: 00:00 of the next day is out")
 
-	// the day before a 25 h day: 24 h after its midnight is not in the next day's range
-	assert.True(t, IsLineDateOutOfRange(time.Date(2026, 3, 29, 0, 0, 0, 0, v).Add(24*time.Hour), until(2026, 3, 28)))
+	// the day before the 25 h day ends at its own midnight
+	assert.False(t, IsLineDateOutOfRange(time.Date(2026, 10, 24, 23, 45, 0, 0, v), until(2026, 10, 24)))
+	assert.True(t, IsLineDateOutOfRange(time.Date(2026, 10, 25, 0, 0, 0, 0, v), until(2026, 10, 24)))
 }
 
 func TestExamineDirection(t *testing.T) {
