@@ -102,6 +102,11 @@ func TestUnknownEcIdCreatesNoDirectory(t *testing.T) {
 		rec := call(t, h, rt, auth, tenant)
 		assert.Equal(t, want, rec.Code, "%s: %s", rt.name(), rec.Body.String())
 	}
+	// the delete itself (not only its dry run) has nothing to delete and creates nothing either
+	rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/RC999999/rawdata/delete", Header: appHeader("superuser"),
+		Body: fmt.Sprintf(`{"meteringPoint":"%s","start":%d,"end":%d,"dryRun":false}`, meter, ms(day), ms(day.Add(time.Hour)))})
+	assert.Equal(t, 200, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"affectedTimesteps":0`)
 	assert.Equal(t, before, dirs(t), "a read of an unknown community must not create its store")
 }
 

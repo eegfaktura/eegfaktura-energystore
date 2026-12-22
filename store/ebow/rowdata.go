@@ -5,14 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 	"sync"
 
 	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/model"
-	"github.com/spf13/viper"
 )
 
 // idPattern begrenzt den Mandanten auf Buchstaben und Ziffern (ecId: ecIdPattern). Beide fliessen in den
@@ -103,7 +100,8 @@ var turns = newTurns()
 var ErrTenantNotSupported = errors.New("tenant not supported by the energy store")
 
 // OpenStorage opens the store of tenant/ecId and creates it if it does not exist yet. Only the
-// write paths (MQTT import, Excel import, the cmd tools) may create a store; reads use OpenStorageForRead.
+// write paths (MQTT import, Excel import, the cmd tools) may create a store; reads use OpenStorageForRead,
+// and so does the raw-data delete: a store that does not exist has nothing to delete.
 func OpenStorage(tenant, ecId string) (*BowStorage, error) {
 	if err := checkIds(tenant, ecId); err != nil {
 		return nil, err
@@ -118,8 +116,7 @@ func OpenStorageForRead(tenant, ecId string) (*BowStorage, error) {
 	if err := checkIds(tenant, ecId); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(viper.GetString("persistence.path"), strings.ToLower(tenant), ecId)
-	if _, err := os.Stat(path); err == nil || !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(storePath(tenant, ecId)); err == nil || !errors.Is(err, fs.ErrNotExist) {
 		return openPooled(tenant, ecId)
 	}
 	db, err := openEmpty()
@@ -179,6 +176,9 @@ func (b *BowStorage) GetEcId() string {
 // LockWrites serialises the read-modify-writes of one store (cpmeta/0 and the rows): the MQTT import,
 // the Excel upload and the raw-data delete of the same ecId (known-errors #33, #34). It returns the unlock function.
 func (b *BowStorage) LockWrites() func() {
+	if b.empty {
+		return func() {} // a private in-memory store: nothing to serialise, no lock entry
+	}
 	return turns.lock(poolKey(b.tenant, b.ecId))
 }
 

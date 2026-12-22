@@ -136,8 +136,7 @@ func (dpo *DbPoolObject) close() {
 }
 
 func (dpo *DbPoolObject) OpenStorage() (*DB, error) {
-	basePath := viper.GetString("persistence.path")
-	path := filepath.Join(basePath, dpo.tenant, dpo.ecId)
+	path := storePath(dpo.tenant, dpo.ecId)
 
 	badgerOpts := badger.DefaultOptions(path).
 		WithLogger(ebowLogger{4}).
@@ -158,6 +157,11 @@ func (dpo *DbPoolObject) OpenStorage() (*DB, error) {
 	return db, nil
 }
 
+// storePath is the directory of the store of tenant/ecId: persistence.path/<tenant lower case>/<ecId>.
+func storePath(tenant, ecId string) string {
+	return filepath.Join(viper.GetString("persistence.path"), strings.ToLower(tenant), ecId)
+}
+
 // openEmpty opens an empty in-memory store for a read of a store that does not exist
 // (OpenStorageForRead). It is small, lives for one request and is never pooled.
 func openEmpty() (*DB, error) {
@@ -165,10 +169,10 @@ func openEmpty() (*DB, error) {
 		WithInMemory(true).
 		WithLogger(ebowLogger{4}).
 		WithMemTableSize(1 << 20).
-		WithValueThreshold(64 << 10).
+		WithValueThreshold(64 << 10). // must stay below the batch limit of the small memtable (default 1 MB does not)
 		WithNumMemtables(1).
-		WithCompression(options.None). // no block cache needed
 		WithBlockCacheSize(0).
+		WithCompression(options.None). // required with BlockCacheSize 0: Badger refuses compression without a block cache
 		WithIndexCacheSize(0).
 		WithNumCompactors(0).
 		WithMetricsEnabled(false)
