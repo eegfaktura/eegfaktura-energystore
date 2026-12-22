@@ -26,7 +26,7 @@ func fromHours(c store.EnergyConsumer, start, end time.Time) (store.HoursConsume
 
 // queryHours runs c over the day sums of the days of start..end (local dates, as store.Engine reads the rows).
 func queryHours(tenant, ecid string, c store.HoursConsumer, start, end time.Time) error {
-	db, err := ebow.OpenStorage(tenant, ecid)
+	db, err := ebow.OpenStorageForRead(tenant, ecid)
 	if err != nil {
 		return err
 	}

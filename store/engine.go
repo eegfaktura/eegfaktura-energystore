@@ -213,7 +213,7 @@ type Engine struct {
 
 func (e *Engine) Query(tenant, ecid string, start, end time.Time) error {
 
-	db, err := ebow.OpenStorage(tenant, ecid)
+	db, err := ebow.OpenStorageForRead(tenant, ecid)
 	if err != nil {
 		return err
 	}
