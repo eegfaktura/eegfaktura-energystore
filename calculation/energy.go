@@ -24,7 +24,7 @@ import (
 //   - YM1-YM12: cumulate months
 func EnergyReportV2(tenant, ecid string, participants []model.ParticipantReport, year, segment int, periodCode string) (*model.ReportResponse, error) {
 
-	db, err := ebow.OpenStorage(tenant, ecid)
+	db, err := ebow.OpenStorageForRead(tenant, ecid)
 	if err != nil {
 		return nil, err
 	}

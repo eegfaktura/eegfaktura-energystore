@@ -3,11 +3,16 @@ package ebow
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 
 	"at.ourproject/energystore/internal/logging/glog"
 	"at.ourproject/energystore/model"
+	"github.com/spf13/viper"
 )
 
 // idPattern begrenzt den Mandanten auf Buchstaben und Ziffern (ecId: ecIdPattern). Beide fliessen in den
@@ -87,6 +92,9 @@ type BowStorage struct {
 
 	// discarded: keys of the days whose sums writes through this handle dropped (TakeDiscardedDays)
 	discarded map[string]bool
+
+	// empty: an in-memory stand-in for a store that does not exist (OpenStorageForRead), not pooled
+	empty bool
 }
 
 var turns = newTurns()
@@ -94,27 +102,65 @@ var turns = newTurns()
 // ErrTenantNotSupported refuses a tenant longer than 8 characters, e.g. a sub-community with a suffix (261008-ca3).
 var ErrTenantNotSupported = errors.New("tenant not supported by the energy store")
 
+// OpenStorage opens the store of tenant/ecId and creates it if it does not exist yet. Only the
+// write paths (MQTT import, Excel import, the cmd tools) may create a store; reads use OpenStorageForRead.
 func OpenStorage(tenant, ecId string) (*BowStorage, error) {
+	if err := checkIds(tenant, ecId); err != nil {
+		return nil, err
+	}
+	return openPooled(tenant, ecId)
+}
+
+// OpenStorageForRead opens the store of tenant/ecId for a read. A store that does not exist is not
+// created (#36): the read gets an empty in-memory store of its own instead, so it answers as for a
+// community without data, and nothing is left on disk or in the pool.
+func OpenStorageForRead(tenant, ecId string) (*BowStorage, error) {
+	if err := checkIds(tenant, ecId); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(viper.GetString("persistence.path"), strings.ToLower(tenant), ecId)
+	if _, err := os.Stat(path); err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return openPooled(tenant, ecId)
+	}
+	db, err := openEmpty()
+	if err != nil {
+		return nil, err
+	}
+	return &BowStorage{db: db, dbObject: &DbObject{Db: db}, tenant: tenant, ecId: ecId, empty: true}, nil
+}
+
+func checkIds(tenant, ecId string) error {
 	if len(tenant) > 8 {
 		glog.Errorf("tenant %s is too long", tenant)
-		return nil, ErrTenantNotSupported
+		return ErrTenantNotSupported
 	}
 	if !idPattern.MatchString(tenant) {
 		glog.Errorf("invalid tenant %q", tenant)
-		return nil, fmt.Errorf("invalid tenant")
+		return fmt.Errorf("invalid tenant")
 	}
 	if !ecIdPattern.MatchString(ecId) {
 		glog.Errorf("invalid ecId %q for tenant %s", ecId, tenant)
-		return nil, fmt.Errorf("invalid ecId")
+		return fmt.Errorf("invalid ecId")
 	}
+	return nil
+}
+
+func openPooled(tenant, ecId string) (*BowStorage, error) {
 	db := connectionPool.Get(tenant, ecId)
 	if db == nil {
 		return nil, errors.New("failed to connect to database")
 	}
-	return &BowStorage{db.Db, db, tenant, ecId, nil}, nil
+	return &BowStorage{db: db.Db, dbObject: db, tenant: tenant, ecId: ecId}, nil
 }
 
 func (b *BowStorage) Close() {
+	if b.empty {
+		if b.dbObject.Db != nil {
+			_ = b.dbObject.Db.Close()
+			b.dbObject.Db = nil
+		}
+		return
+	}
 	connectionPool.Put(b.tenant, b.ecId, b.dbObject)
 }
 

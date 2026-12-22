@@ -87,7 +87,7 @@ func DeleteRawDataForMeteringPoint(tenant, ecid, meteringPoint string, from, to 
 		return 0, 0, fmt.Errorf("invalid range: from is after to")
 	}
 
-	db, err := ebow.OpenStorage(tenant, ecid)
+	db, err := ebow.OpenStorageForRead(tenant, ecid)
 	if err != nil {
 		return 0, 0, err
 	}

@@ -78,12 +78,30 @@ func TestInvalidEcIdCreatesNoDirectory(t *testing.T) {
 	assert.Equal(t, before, dirs(t))
 }
 
-// A valid but unknown ecId creates a Badger directory on every read (known-errors #36, F21).
+// A read of a valid but unknown ecId answers as for a community without data and creates no store
+// (known-errors #36, F21). The upload (a write) is left out: it creates the store.
 func TestUnknownEcIdCreatesNoDirectory(t *testing.T) {
-	t.Skip("known-errors #36")
 	seed(t)
+	h := apitest.Router()
 	before := dirs(t)
-	apitest.Do(apitest.Router(), apitest.Request{Method: "GET", Path: "/eeg/v2/RC999999/meta", Header: appHeader()})
+	noData := map[string]int{"GET /eeg/{ecid}/lastRecordDate": 404, "POST /eeg/{ecid}/excel/report/download": 404}
+	for _, rt := range routes() {
+		if rt.contentType == "multipart" {
+			continue
+		}
+		rt.path = strings.ReplaceAll(rt.path, ecId, "RC999999")
+		rt.body = strings.ReplaceAll(rt.body, ecId, "RC999999")
+		auth := "Bearer " + apitest.AppToken([]string{tenant}, "superuser")
+		if rt.guard == api {
+			auth = apitest.Basic(apiUser, apiPass)
+		}
+		want := rt.ok
+		if code, ok := noData[rt.name()]; ok {
+			want = code
+		}
+		rec := call(t, h, rt, auth, tenant)
+		assert.Equal(t, want, rec.Code, "%s: %s", rt.name(), rec.Body.String())
+	}
 	assert.Equal(t, before, dirs(t), "a read of an unknown community must not create its store")
 }
 

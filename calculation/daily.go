@@ -54,7 +54,7 @@ func LoadDaily(tenant, ecid string, first, last time.Time, meters []string) (*Da
 	if len(meters) == 0 {
 		return d, nil
 	}
-	db, err := ebow.OpenStorage(tenant, ecid)
+	db, err := ebow.OpenStorageForRead(tenant, ecid)
 	if err != nil {
 		return nil, err
 	}

@@ -169,7 +169,7 @@ func dedupTargets(cps []TargetMP) []TargetMP {
 }
 
 func QueryMetaData(tenant, ecid string) (map[string]*MetaData, error) {
-	db, err := ebow.OpenStorage(tenant, ecid)
+	db, err := ebow.OpenStorageForRead(tenant, ecid)
 	if err != nil {
 		return nil, err
 	}

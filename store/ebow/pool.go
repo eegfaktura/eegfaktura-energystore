@@ -7,6 +7,7 @@ import (
 
 	"at.ourproject/energystore/internal/logging/glog"
 	"github.com/dgraph-io/badger/v4"
+	"github.com/dgraph-io/badger/v4/options"
 	"github.com/spf13/viper"
 )
 
@@ -155,6 +156,23 @@ func (dpo *DbPoolObject) OpenStorage() (*DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// openEmpty opens an empty in-memory store for a read of a store that does not exist
+// (OpenStorageForRead). It is small, lives for one request and is never pooled.
+func openEmpty() (*DB, error) {
+	opts := badger.DefaultOptions("").
+		WithInMemory(true).
+		WithLogger(ebowLogger{4}).
+		WithMemTableSize(1 << 20).
+		WithValueThreshold(64 << 10).
+		WithNumMemtables(1).
+		WithCompression(options.None). // no block cache needed
+		WithBlockCacheSize(0).
+		WithIndexCacheSize(0).
+		WithNumCompactors(0).
+		WithMetricsEnabled(false)
+	return Open("", SetBadgerOptions(opts))
 }
 
 // Pool haelt je (tenant, ecId) ein DbPoolObject. mu schuetzt nur die Map; das Warten auf ein
