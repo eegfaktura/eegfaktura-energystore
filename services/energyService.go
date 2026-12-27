@@ -11,7 +11,7 @@ func GetLastEnergyEntry(tenant, ecid string) (string, error) {
 	var err error
 	var meta *model.RawSourceMeta
 
-	db, err := ebow.OpenStorage(tenant, ecid)
+	db, err := ebow.OpenStorageForRead(tenant, ecid)
 	if err != nil {
 		return "", err
 	}

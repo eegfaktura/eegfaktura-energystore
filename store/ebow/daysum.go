@@ -33,6 +33,9 @@ func DayRowPrefix(prefix string, day time.Time) string {
 // TryLockWrites takes the lock of LockWrites without waiting. ok is false while an import, an Excel upload
 // or a delete holds it; the caller must then not store a day sum.
 func (b *BowStorage) TryLockWrites() (unlock func(), ok bool) {
+	if b.empty {
+		return func() {}, true // a private in-memory store: nothing to serialise, no lock entry
+	}
 	l := turns.mutex(poolKey(b.tenant, b.ecId))
 	if !l.TryLock() {
 		return nil, false
