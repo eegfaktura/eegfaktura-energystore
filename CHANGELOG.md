@@ -11,6 +11,20 @@ README); the release moves them here.
 
 ## [Unreleased]
 
+## [1.16.1] – 2026-12-27
+
+### Changed
+- **CHANGELOG entries as one file per pull request in `changelog.d/`** (decided 2026-12-14): pull requests no longer
+  conflict at `[Unreleased]`; the release folds the files into this CHANGELOG (format in `changelog.d/README.md`). CI
+  skips commits that change only `CHANGELOG.md` and `changelog.d/` (release pull requests), as before for
+  `CHANGELOG.md` alone.
+
+### Fixed
+- **End date on clock change days in the energy export and summary** (261219-mm1): the last day of a metering point counted as a fixed 23:59 h, so on the 25 h day (last Sunday of October) its last hour was cut off and on the 23 h day (last Sunday of March) the first hour of the next day still counted. The end day is now compared as a local calendar day. The energy export and the summary change on clock change days for metering points whose end date falls on that day; all other days and metering points without an end date are unchanged.
+
+### Security
+- **Reads no longer create a store** (known-errors #36, 261129-mm1): a read of a community that has no stored energy data yet creates nothing on disk any more. All endpoints answer as before (empty data, `lastRecordDate` and the Excel export 404). Only the MQTT import, the Excel upload and the `cmd` tools create a store.
+
 ## [1.16.0] – 2026-12-13
 
 ### Changed
