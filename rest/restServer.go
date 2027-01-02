@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -71,6 +72,7 @@ func fetchEnergyReportV2() middleware.JWTHandlerFunc {
 				meters = append(meters, m.MeterId)
 			}
 		}
+		logReportRequest(r.Context(), &request, len(meters))
 		own, ok := allowMeters(w, r, claims, tenant, meters)
 		if !ok {
 			return
@@ -99,6 +101,22 @@ func fetchEnergyReportV2() middleware.JWTHandlerFunc {
 		}
 		respondWithJSON(w, http.StatusOK, &energy)
 	}
+}
+
+// logReportRequest marks the access line of a report: with time windows every quarter hour is read instead of the stored
+// day sums, so these reports are the slow ones (platform#333).
+func logReportRequest(ctx context.Context, request *model.ReportRequest, meters int) {
+	windows := slices.ContainsFunc(request.Participants, func(p model.ParticipantReport) bool {
+		return slices.ContainsFunc(p.Meters, func(m *model.MeterReport) bool { return len(m.TimeWindows) > 0 })
+	})
+	period := strings.ToUpper(request.ReportInterval.Period) // as in calculation.EnergyReportV2
+	if !slices.Contains([]string{"Y", "YH", "YQ", "YM"}, period) {
+		period = "other" // the client's text is not logged
+	}
+	logging.AddAccessAttrs(ctx,
+		slog.Bool("report.time_windows", windows),
+		slog.String("report.period", period),
+		slog.Int("report.metering_points", meters))
 }
 
 // fetchRawEnergyV2 Rest endpoint retrieve energy values of requested participant and period pattern.

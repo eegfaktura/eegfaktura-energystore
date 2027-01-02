@@ -34,6 +34,7 @@ type requestInfo struct {
 	traceFlags                 string // of a valid incoming traceparent
 	route, operation           string
 	tenant, client             string
+	extra                      []slog.Attr // of the handler, see AddAccessAttrs
 }
 
 func idsFrom(ctx context.Context) *requestInfo {
@@ -130,6 +131,7 @@ func AccessLog(next http.Handler) http.Handler {
 		if ri.client != "" {
 			attrs = append(attrs, slog.String("client.id", ri.client))
 		}
+		attrs = append(attrs, ri.extra...)
 		Log(ctx, 0, level, r.Method+" "+route+" "+strconv.Itoa(sw.status), attrs...)
 		if abort {
 			panic(http.ErrAbortHandler)
@@ -167,6 +169,14 @@ func MuxRoute(next http.Handler) http.Handler {
 func SetCaller(ctx context.Context, tenant, client string) {
 	if ri := idsFrom(ctx); ri != nil {
 		ri.tenant, ri.client = tenant, client
+	}
+}
+
+// AddAccessAttrs adds fields to the access line of the request. Only for figures about the request as a whole: never a
+// metering point, a name or text of the client (the never-log list, accessFields in access_test.go).
+func AddAccessAttrs(ctx context.Context, attrs ...slog.Attr) {
+	if ri := idsFrom(ctx); ri != nil {
+		ri.extra = append(ri.extra, attrs...)
 	}
 }
 

@@ -155,3 +155,37 @@ func TestApplicationLinesOfARequest(t *testing.T) {
 	_, m = accessLine(t, out, "t-junk")
 	assert.NotContains(t, m, "tenant.id")
 }
+
+// TestAccessLineOfAReport: the line says whether time windows were asked for, the kind of period and the number of
+// metering points, but neither which ones nor the client's text (platform#333).
+func TestAccessLineOfAReport(t *testing.T) {
+	seed(t)
+	out := logcapture.Capture(t, "LOG_LEVEL=info")
+	h := logging.AccessLog(apitest.Router())
+	body := routes()[0].body
+	windows := strings.Replace(body, `"meterDir"`, `"timeWindows":[{"key":"T1","from":"10:00","to":"14:00"}],"meterDir"`, 1)
+	require.NotEqual(t, body, windows)
+
+	for _, c := range []struct {
+		id, body string
+		status   int
+		windows  bool
+		period   string
+	}{
+		{"t-plain", body, 200, false, "YM"},
+		{"t-windows", windows, 200, true, "YM"},
+		{"t-period", strings.Replace(body, `"YM"`, `"secret text"`, 1), 200, false, "other"},
+		{"t-lower", strings.Replace(body, `"YM"`, `"ym"`, 1), 200, false, "YM"},
+	} {
+		rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/report", Body: c.body,
+			Header: map[string]string{"Authorization": "Bearer " + apitest.AppToken([]string{tenant}, "superuser"), "tenant": tenant, "X-Request-Id": c.id}})
+		require.Equal(t, c.status, rec.Code, c.id)
+		line, m := accessLine(t, out, c.id)
+		assert.Equal(t, c.windows, m["report.time_windows"], c.id)
+		assert.Equal(t, c.period, m["report.period"], c.id)
+		assert.EqualValues(t, 1, m["report.metering_points"], c.id)
+		for _, s := range []string{meter, "P1", "secret text", ecId} {
+			assert.NotContains(t, line, s, c.id)
+		}
+	}
+}

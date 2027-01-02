@@ -23,6 +23,7 @@ var accessFields = map[string]bool{
 	"http.request.method": true, "http.route": true, "http.response.status_code": true,
 	"graphql.operation.name": true, "tenant.id": true, "client.id": true,
 	"request.id": true, "trace.id": true, "span.id": true,
+	"report.time_windows": true, "report.period": true, "report.metering_points": true, // platform#333
 }
 
 // testRouter mimics the service: a mux route behind a token check that calls logging.SetCaller.
