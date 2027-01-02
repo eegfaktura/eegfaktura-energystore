@@ -124,6 +124,22 @@ func TestIsLineDateOutOfRangeClockChangeDays(t *testing.T) {
 	assert.True(t, IsLineDateOutOfRange(time.Date(2026, 10, 25, 0, 0, 0, 0, v), until(2026, 10, 24)))
 }
 
+// The shortcuts of IsLineDateOutOfRange give the answer of the plain calendar day comparison, for every quarter hour
+// around the end day, also on the days of 23 and 25 hours and with an end inside the day.
+func TestIsLineDateOutOfRangeAsDayComparison(t *testing.T) {
+	v := tz.Vienna
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, v)
+	for _, day := range []time.Time{time.Date(2026, 3, 29, 0, 0, 0, 0, v), time.Date(2026, 6, 30, 0, 0, 0, 0, v), time.Date(2026, 10, 25, 0, 0, 0, 0, v)} {
+		for _, until := range []time.Time{day, day.Add(12 * time.Hour), day.AddDate(0, 0, 1).Add(-time.Millisecond)} {
+			for line := day.AddDate(0, 0, -2); line.Before(day.AddDate(0, 0, 4)); line = line.Add(15 * time.Minute) {
+				want := line.Before(from) || localDayNumber(line) > localDayNumber(until)
+				assert.Equal(t, want, IsLineDateOutOfRange(line, [2]int64{from.UnixMilli(), until.UnixMilli()}), "%s until %s", line, until)
+			}
+		}
+	}
+	assert.False(t, IsLineDateOutOfRange(from, [2]int64{from.UnixMilli(), time.Date(2999, 12, 31, 0, 0, 0, 0, v).UnixMilli()}), "no end date")
+}
+
 func TestExamineDirection(t *testing.T) {
 	assert.Equal(t, model.PRODUCER_DIRECTION, ExamineDirection([]model.MqttEnergyData{{MeterCode: model.CODE_CON}, {MeterCode: model.CODE_PLUS}}))
 	assert.Equal(t, model.PRODUCER_DIRECTION, ExamineDirection([]model.MqttEnergyData{{MeterCode: model.CODE_GEN_TF}}))

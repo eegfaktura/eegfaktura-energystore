@@ -8,7 +8,6 @@ import (
 	"at.ourproject/energystore/mocks"
 	"at.ourproject/energystore/model"
 	"github.com/stretchr/testify/mock"
-	"github.com/xuri/excelize/v2"
 )
 
 // buildBenchData baut einen realistischen Monatsdatensatz: nCons Verbraucher,
@@ -82,7 +81,7 @@ func runExport(b *testing.B, nCons, nProd, days int) {
 		mockBow := &mocks.MockBowStorage{}
 		mockBow.On("GetMeta", "cpmeta/0").Return(meta)
 		mockBow.On("GetLineRange", "CP", from, to).Return(mockRange)
-		f := excelize.NewFile()
+		f := newWorkbook()
 		runner := NewEnergyRunner([]Sheet{
 			&SummarySheet{name: "Summary", excel: f},
 			&EnergySheet{name: "Energiedaten", excel: f},
