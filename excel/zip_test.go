@@ -62,7 +62,7 @@ func TestExportZipPartsUnchanged(t *testing.T) {
 	}
 	want := export(excelize.NewFile())
 	require.Greater(t, len(want["xl/worksheets/sheet2.xml"]), 50_000)
-	require.Equal(t, want, export(excelize.NewFile().SetZipWriter(newZipWriter)))
+	require.Equal(t, want, export(newWorkbook()))
 
 	// and the endpoint's function gives a workbook that opens
 	b, err := ExportEnergyToExcel(context.Background(), "TE100001", "RC100001", start, end, &ExportParticipantEnergy{CommunityId: "RC100001",

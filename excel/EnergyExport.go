@@ -299,7 +299,7 @@ func ExportEnergyToExcel(ctx context.Context, tenant, ecid string, start, end ti
 	}
 	defer func() { db.Close() }()
 
-	f := excelize.NewFile().SetZipWriter(newZipWriter)
+	f := newWorkbook()
 	defer func() {
 		if err := f.Close(); err != nil {
 			glog.ErrorContextf(ctx, "err: %v", err) // the tenant is in tenant.id
