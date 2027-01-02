@@ -168,18 +168,17 @@ func TestAccessLineOfAReport(t *testing.T) {
 
 	for _, c := range []struct {
 		id, body string
-		status   int
 		windows  bool
 		period   string
 	}{
-		{"t-plain", body, 200, false, "YM"},
-		{"t-windows", windows, 200, true, "YM"},
-		{"t-period", strings.Replace(body, `"YM"`, `"secret text"`, 1), 200, false, "other"},
-		{"t-lower", strings.Replace(body, `"YM"`, `"ym"`, 1), 200, false, "YM"},
+		{"t-plain", body, false, "YM"},
+		{"t-windows", windows, true, "YM"},
+		{"t-period", strings.Replace(body, `"YM"`, `"secret text"`, 1), false, "other"},
+		{"t-lower", strings.Replace(body, `"YM"`, `"ym"`, 1), false, "YM"},
 	} {
 		rec := apitest.Do(h, apitest.Request{Method: "POST", Path: "/eeg/v2/" + ecId + "/report", Body: c.body,
 			Header: map[string]string{"Authorization": "Bearer " + apitest.AppToken([]string{tenant}, "superuser"), "tenant": tenant, "X-Request-Id": c.id}})
-		require.Equal(t, c.status, rec.Code, c.id)
+		require.Equal(t, 200, rec.Code, c.id)
 		line, m := accessLine(t, out, c.id)
 		assert.Equal(t, c.windows, m["report.time_windows"], c.id)
 		assert.Equal(t, c.period, m["report.period"], c.id)

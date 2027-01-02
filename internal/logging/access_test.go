@@ -88,6 +88,23 @@ func TestAccessLineNeverLogs(t *testing.T) {
 	}
 }
 
+// A handler's extra fields reach the line only if the module allows them.
+func TestAccessLineExtraFields(t *testing.T) {
+	out := capture(t)
+	h := logging.AccessLog(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		logging.AddAccessAttrs(r.Context(), slog.Bool("report.time_windows", true), slog.String("report.period", "YM"),
+			slog.Int("report.metering_points", 3), slog.String("report.name", "secret"))
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), sensitiveRequest())
+	m := decode(t, out.Lines()[0])
+	assert.Equal(t, true, m["report.time_windows"])
+	assert.Equal(t, "YM", m["report.period"])
+	assert.EqualValues(t, 3, m["report.metering_points"])
+	for k := range m {
+		assert.True(t, accessFields[k], "unexpected field %q in the access line", k)
+	}
+}
+
 func TestAccessLineRefusedAndUnmatched(t *testing.T) {
 	out := capture(t)
 	h := testRouter(403)
