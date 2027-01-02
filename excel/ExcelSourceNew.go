@@ -193,7 +193,7 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 	return nil
 }
 
-// effectiveMeterValue is the value of a row: the one with the participation factor (TF column) where it is set,
+// effectiveMeterValue is the value of a row: the one with the participation factor (TF column) if it is above 0,
 // else the base value. Never both: the repeated autumn hour adds the values of its two rows (platform#330).
 func effectiveMeterValue(cols []string, idx, idxTF int) float64 {
 	if extVal := returnMeterValue(cols, idxTF); extVal > 0 {
