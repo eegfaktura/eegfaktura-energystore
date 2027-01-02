@@ -137,5 +137,17 @@ func localDayNumber(t time.Time) int {
 // IsLineDateOutOfRange reports whether lineDate lies outside [activeSince, inactiveSince]. The start is an
 // instant, the end day counts as a whole local calendar day (23, 24 or 25 h on clock change days).
 func IsLineDateOutOfRange(lineDate time.Time, rangeTime [2]int64) bool {
-	return lineDate.Before(time.UnixMilli(rangeTime[0])) || localDayNumber(lineDate) > localDayNumber(time.UnixMilli(rangeTime[1]))
+	if lineDate.Before(time.UnixMilli(rangeTime[0])) {
+		return true
+	}
+	// The Excel export asks for every cell, and the calendar day is expensive: needed only near the end. Before
+	// the end instant the line is never on a later day, 25 h (the longest day) after it always.
+	until := time.UnixMilli(rangeTime[1])
+	switch d := lineDate.Sub(until); {
+	case d <= 0:
+		return false
+	case d >= 25*time.Hour:
+		return true
+	}
+	return localDayNumber(lineDate) > localDayNumber(until)
 }
