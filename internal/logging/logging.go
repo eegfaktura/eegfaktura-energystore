@@ -213,6 +213,7 @@ var allowed = map[string]bool{
 	"event.action":        true, "event.outcome": true, "event.duration": true,
 	"http.request.method": true, "http.route": true, "http.response.status_code": true,
 	"graphql.operation.name": true, "client.id": true,
+	"report.time_windows": true, "report.period": true, "report.metering_points": true, // figures of a report request (platform#333)
 	"error.type": true, "error.message": true, "error.stack_trace": true,
 }
 

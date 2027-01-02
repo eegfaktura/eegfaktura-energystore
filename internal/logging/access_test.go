@@ -23,6 +23,7 @@ var accessFields = map[string]bool{
 	"http.request.method": true, "http.route": true, "http.response.status_code": true,
 	"graphql.operation.name": true, "tenant.id": true, "client.id": true,
 	"request.id": true, "trace.id": true, "span.id": true,
+	"report.time_windows": true, "report.period": true, "report.metering_points": true, // platform#333
 }
 
 // testRouter mimics the service: a mux route behind a token check that calls logging.SetCaller.
@@ -84,6 +85,23 @@ func TestAccessLineNeverLogs(t *testing.T) {
 	for _, s := range []string{"RC100001", "AT0030000000000000000000000000001", "AT611904300234573201",
 		"secret", "Mozilla", "203.0.113.7", "198.51.100.9", "meter="} {
 		assert.NotContains(t, line, s)
+	}
+}
+
+// A handler's extra fields reach the line only if the module allows them.
+func TestAccessLineExtraFields(t *testing.T) {
+	out := capture(t)
+	h := logging.AccessLog(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		logging.AddAccessAttrs(r.Context(), slog.Bool("report.time_windows", true), slog.String("report.period", "YM"),
+			slog.Int("report.metering_points", 3), slog.String("report.name", "secret"))
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), sensitiveRequest())
+	m := decode(t, out.Lines()[0])
+	assert.Equal(t, true, m["report.time_windows"])
+	assert.Equal(t, "YM", m["report.period"])
+	assert.EqualValues(t, 3, m["report.metering_points"])
+	for k := range m {
+		assert.True(t, accessFields[k], "unexpected field %q in the access line", k)
 	}
 }
 
