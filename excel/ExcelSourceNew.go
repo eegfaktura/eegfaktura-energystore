@@ -122,21 +122,13 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 						switch v.Dir {
 						case "CONSUMPTION":
 							if visited {
-								consumerMatrix.SumElm(v.SourceIdx, 0, returnMeterValue(cols, v.Idx))
-								consumerMatrix.SumElm(v.SourceIdx, 1, returnMeterValue(cols, v.IdxG2))
-								consumerMatrix.SumElm(v.SourceIdx, 2, returnMeterValue(cols, v.IdxG3))
-
-								overrideWithExtendedValues(consumerMatrix, cols, 0, v.SourceIdx, v.IdxG1TF, visited)
-								overrideWithExtendedValues(consumerMatrix, cols, 1, v.SourceIdx, v.IdxG2TF, visited)
-								overrideWithExtendedValues(consumerMatrix, cols, 2, v.SourceIdx, v.IdxG3TF, visited)
+								consumerMatrix.SumElm(v.SourceIdx, 0, effectiveMeterValue(cols, v.Idx, v.IdxG1TF))
+								consumerMatrix.SumElm(v.SourceIdx, 1, effectiveMeterValue(cols, v.IdxG2, v.IdxG2TF))
+								consumerMatrix.SumElm(v.SourceIdx, 2, effectiveMeterValue(cols, v.IdxG3, v.IdxG3TF))
 							} else {
-								consumerMatrix.SetElm(v.SourceIdx, 0, returnMeterValue(cols, v.Idx))
-								consumerMatrix.SetElm(v.SourceIdx, 1, returnMeterValue(cols, v.IdxG2))
-								consumerMatrix.SetElm(v.SourceIdx, 2, returnMeterValue(cols, v.IdxG3))
-
-								overrideWithExtendedValues(consumerMatrix, cols, 0, v.SourceIdx, v.IdxG1TF, visited)
-								overrideWithExtendedValues(consumerMatrix, cols, 1, v.SourceIdx, v.IdxG2TF, visited)
-								overrideWithExtendedValues(consumerMatrix, cols, 2, v.SourceIdx, v.IdxG3TF, visited)
+								consumerMatrix.SetElm(v.SourceIdx, 0, effectiveMeterValue(cols, v.Idx, v.IdxG1TF))
+								consumerMatrix.SetElm(v.SourceIdx, 1, effectiveMeterValue(cols, v.IdxG2, v.IdxG2TF))
+								consumerMatrix.SetElm(v.SourceIdx, 2, effectiveMeterValue(cols, v.IdxG3, v.IdxG3TF))
 							}
 							rawData.QoVConsumers = utils.InsertInt(rawData.QoVConsumers, v.SourceIdx*3, 1)
 							rawData.QoVConsumers = utils.InsertInt(rawData.QoVConsumers, (v.SourceIdx*3)+1, 1)
@@ -144,17 +136,11 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 							v.Count += 1
 						case "GENERATION":
 							if visited {
-								producerMatrix.SumElm(v.SourceIdx, 0, returnMeterValue(cols, v.Idx))
-								producerMatrix.SumElm(v.SourceIdx, 1, returnMeterValue(cols, v.IdxG2))
-
-								overrideWithExtendedValues(producerMatrix, cols, 0, v.SourceIdx, v.IdxG1TF, visited)
-								overrideWithExtendedValues(producerMatrix, cols, 1, v.SourceIdx, v.IdxG2TF, visited)
+								producerMatrix.SumElm(v.SourceIdx, 0, effectiveMeterValue(cols, v.Idx, v.IdxG1TF))
+								producerMatrix.SumElm(v.SourceIdx, 1, effectiveMeterValue(cols, v.IdxG2, v.IdxG2TF))
 							} else {
-								producerMatrix.SetElm(v.SourceIdx, 0, returnMeterValue(cols, v.Idx))
-								producerMatrix.SetElm(v.SourceIdx, 1, returnMeterValue(cols, v.IdxG2))
-
-								overrideWithExtendedValues(producerMatrix, cols, 0, v.SourceIdx, v.IdxG1TF, visited)
-								overrideWithExtendedValues(producerMatrix, cols, 1, v.SourceIdx, v.IdxG2TF, visited)
+								producerMatrix.SetElm(v.SourceIdx, 0, effectiveMeterValue(cols, v.Idx, v.IdxG1TF))
+								producerMatrix.SetElm(v.SourceIdx, 1, effectiveMeterValue(cols, v.IdxG2, v.IdxG2TF))
 							}
 							rawData.QoVProducers = utils.InsertInt(rawData.QoVProducers, v.SourceIdx*2, 1)
 							rawData.QoVProducers = utils.InsertInt(rawData.QoVProducers, (v.SourceIdx*2)+1, 1)
@@ -207,13 +193,11 @@ func ImportExcelEnergyFileNew(ctx context.Context, f *excelize.File, sheet strin
 	return nil
 }
 
-func overrideWithExtendedValues(matrix *model.Matrix, cols []string, matrixIdx, sourceIdx, idx int, visited bool) {
-	extVal := returnMeterValue(cols, idx)
-	if extVal > 0 {
-		if visited {
-			matrix.SumElm(sourceIdx, matrixIdx, extVal)
-		} else {
-			matrix.SetElm(sourceIdx, matrixIdx, extVal)
-		}
+// effectiveMeterValue is the value of a row: the one with the participation factor (TF column) where it is set,
+// else the base value. Never both: the repeated autumn hour adds the values of its two rows (platform#330).
+func effectiveMeterValue(cols []string, idx, idxTF int) float64 {
+	if extVal := returnMeterValue(cols, idxTF); extVal > 0 {
+		return extVal
 	}
+	return returnMeterValue(cols, idx)
 }

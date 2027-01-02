@@ -112,15 +112,27 @@ func TestS03_ExcelTFReplacesBase(t *testing.T) {
 	testsupport.InDelta(t, 0.8, storedLine(t, "CP/2026/06/01/00/00/00").Consumers[0])
 }
 
-// S3 (Excel) — the autumn hour appears twice; the one stored key must hold ext1 + ext2, not
-// ext1 + base2 + ext2 (known-errors #29, F14).
+// S3 (Excel) — the autumn hour appears twice; the one stored key holds the sum of both rows, each with its TF
+// value where it has one, else its base value (known-errors #29, platform#330).
 func TestS03_ExcelAutumnHourWithTF(t *testing.T) {
-	t.Skip("known-errors #29")
-	community(t)
-	rows := []excelRow{
-		{ts: "25.10.2026 02:00:00", g1: "2", g2: "0", g3: "0", g1TF: "2"},
-		{ts: "25.10.2026 02:00:00", g1: "3", g2: "0", g3: "0", g1TF: "3"},
+	for _, tc := range []struct {
+		name     string
+		tf1, tf2 string
+		want     float64
+	}{
+		{"both rows with TF", "1.6", "2.4", 4},
+		{"TF in the first row only", "1.6", "0", 4.6},
+		{"TF in the second row only", "0", "2.4", 4.4},
+		{"no TF value", "0", "0", 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			community(t)
+			rows := []excelRow{
+				{ts: "25.10.2026 02:00:00", g1: "2", g2: "0", g3: "0", g1TF: tc.tf1},
+				{ts: "25.10.2026 02:00:00", g1: "3", g2: "0", g3: "0", g1TF: tc.tf2},
+			}
+			require.NoError(t, uploadExcel(t, rows, "CONSUMPTION", true))
+			testsupport.InDelta(t, tc.want, storedLine(t, "CP/2026/10/25/02/00/00").Consumers[0])
+		})
 	}
-	require.NoError(t, uploadExcel(t, rows, "CONSUMPTION", true))
-	testsupport.InDelta(t, 5, storedLine(t, "CP/2026/10/25/02/00/00").Consumers[0])
 }
